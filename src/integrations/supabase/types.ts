@@ -24,6 +24,7 @@ export type Database = {
           target_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -63,6 +64,7 @@ export type Database = {
           tokens_used: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -95,6 +97,7 @@ export type Database = {
           room_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -133,6 +136,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           created_at?: string
@@ -174,6 +178,7 @@ export type Database = {
           updated_at: string
           version: number | null
         }
+        ComputedFields: never
         Insert: {
           content?: string | null
           created_at?: string
@@ -219,6 +224,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -251,6 +257,7 @@ export type Database = {
           parent_commit_hash: string | null
           repository_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           commit_hash: string
@@ -297,6 +304,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -335,6 +343,7 @@ export type Database = {
           upvotes: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           comment_count?: number
           content?: string | null
@@ -391,6 +400,7 @@ export type Database = {
           receiver_id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -417,6 +427,7 @@ export type Database = {
           role: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           id?: string
@@ -450,6 +461,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -485,6 +497,7 @@ export type Database = {
           rule_number: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -528,6 +541,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           category?: string | null
@@ -573,6 +587,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           data?: Json | null
@@ -603,6 +618,7 @@ export type Database = {
           sort_order: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -634,6 +650,7 @@ export type Database = {
           name: string
           price_cents: number
         }
+        ComputedFields: never
         Insert: {
           billing_period?: string
           created_at?: string
@@ -676,6 +693,7 @@ export type Database = {
           upvotes: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -723,6 +741,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -756,6 +775,7 @@ export type Database = {
           user_id: string
           vote_type: number
         }
+        ComputedFields: never
         Insert: {
           comment_id?: string | null
           created_at?: string
@@ -813,6 +833,7 @@ export type Database = {
           username: string | null
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           availability?: string | null
           avatar_url?: string | null
@@ -868,6 +889,7 @@ export type Database = {
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -906,6 +928,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content?: string | null
           created_at?: string
@@ -954,6 +977,7 @@ export type Database = {
           user_id: string
           visibility: string
         }
+        ComputedFields: never
         Insert: {
           admin_override_visibility?: string | null
           created_at?: string
@@ -1006,6 +1030,7 @@ export type Database = {
           size_bytes: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           commit_hash?: string | null
           content?: string | null
@@ -1045,6 +1070,7 @@ export type Database = {
           repository_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1085,6 +1111,7 @@ export type Database = {
           room_id: string
           used_count: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by: string
@@ -1123,6 +1150,7 @@ export type Database = {
           room_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -1155,6 +1183,7 @@ export type Database = {
           room_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           joined_at?: string
@@ -1192,6 +1221,7 @@ export type Database = {
           title: string | null
           view_count: number | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -1226,6 +1256,7 @@ export type Database = {
           profile_user_id: string
           skill: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           endorser_id: string
@@ -1251,6 +1282,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           addressee_id: string
           created_at?: string
@@ -1279,6 +1311,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           credits_remaining?: number
@@ -1315,6 +1348,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1354,6 +1388,7 @@ export type Database = {
           following_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           follower_id: string
@@ -1396,6 +1431,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_period_end?: string | null
