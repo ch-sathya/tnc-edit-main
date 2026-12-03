@@ -17,9 +17,9 @@ import { useErrorHandler } from '@/hooks/useErrorHandler';
  * Implements requirements 8.1, 8.2, 8.3, 8.4 for article detail view
  */
 export const NewsArticle: React.FC = () => {
-  const { articleId } = useParams<{ articleId: string }>();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: article, isLoading, error, refetch } = useNewsArticle(articleId || '');
+  const { data: article, isLoading, error, refetch } = useNewsArticle(id || '');
   
   const errorHandler = useErrorHandler({
     showToast: true,
@@ -51,10 +51,21 @@ export const NewsArticle: React.FC = () => {
     }
   };
 
-  const handleOpenOriginal = () => {
-    if (article?.source_url) {
-      window.open(article.source_url, '_blank');
+  const getSafeSourceUrl = (sourceUrl: string | undefined) => {
+    if (!sourceUrl) return null;
+    try {
+      const url = new URL(sourceUrl);
+      return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
+    } catch {
+      return null;
     }
+  };
+
+  const sourceUrl = getSafeSourceUrl(article?.source_url);
+  const sourceHostname = sourceUrl?.hostname;
+
+  const handleOpenOriginal = () => {
+    if (sourceUrl) window.open(sourceUrl.href, '_blank', 'noopener,noreferrer');
   };
 
   const getCategoryColor = (category: string) => {
@@ -177,6 +188,7 @@ export const NewsArticle: React.FC = () => {
             <Button 
               variant="outline" 
               onClick={handleOpenOriginal}
+              disabled={!sourceUrl}
               className="min-h-[44px]"
               aria-label="View original article on external site"
             >
@@ -310,13 +322,12 @@ export const NewsArticle: React.FC = () => {
                     </Button>
                     <Button 
                       onClick={handleOpenOriginal}
+                      disabled={!sourceUrl}
                       className="min-h-[44px]"
-                      aria-label={`Read original article on ${new URL(article.source_url).hostname}`}
+                      aria-label={sourceHostname ? `Read original article on ${sourceHostname}` : 'Original article source unavailable'}
                     >
                       <ExternalLink className="h-4 w-4 mr-2" />
-                      <span className="hidden sm:inline">
-                        Read on {new URL(article.source_url).hostname}
-                      </span>
+                      <span className="hidden sm:inline">{sourceHostname ? `Read on ${sourceHostname}` : 'Original unavailable'}</span>
                       <span className="sm:hidden">
                         Original
                       </span>

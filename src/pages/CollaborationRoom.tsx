@@ -536,16 +536,25 @@ const CollaborationRoom = () => {
   const handleSaveFile = useCallback(async () => {
     if (!activeFile || !roomId) return;
     setIsSaving(true);
+    const savedContent = editorRef.current?.getValue() ?? activeFile.content;
     try {
-      await supabase.from('collaboration_files')
-        .update({ content: editorRef.current?.getValue() ?? activeFile.content, updated_at: new Date().toISOString() })
-        .eq('id', activeFile.id);
-      const clear = (f: RoomFile) => f.id === activeFile.id ? { ...f, isDirty: false } : f;
+      const { data, error } = await supabase.from('collaboration_files')
+        .update({ content: savedContent, updated_at: new Date().toISOString() })
+        .eq('id', activeFile.id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('The file was not saved. Check room access and try again.');
+
+      const clear = (f: RoomFile) => f.id === activeFile.id ? { ...f, content: savedContent, isDirty: false } : f;
       setFiles(prev => prev.map(clear));
       setOpenFiles(prev => prev.map(clear));
-      setActiveFile(prev => prev ? { ...prev, isDirty: false } : null);
+      setActiveFile(prev => prev?.id === activeFile.id ? { ...prev, content: savedContent, isDirty: false } : prev);
       toast({ title: "Saved", description: `${activeFile.name} saved` });
-    } catch { toast({ title: "Error", description: "Save failed", variant: "destructive" }); }
+    } catch (error) {
+      console.error('Failed to save collaboration file:', error);
+      toast({ title: "Error", description: "Save failed. Your local changes are still available to retry.", variant: "destructive" });
+    }
     finally { setIsSaving(false); }
   }, [activeFile, roomId, toast]);
 

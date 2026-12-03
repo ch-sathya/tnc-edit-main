@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
-import { Github, Globe, ArrowLeft, Calendar, User, Star, Edit, Trash2 } from 'lucide-react';
+import { Github, Globe, ArrowLeft, Calendar, User, Star, Edit, Trash2, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { ProjectFormModal } from '@/components/ProjectFormModal';
@@ -43,6 +43,7 @@ const ProjectDetail = () => {
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [creator, setCreator] = useState<Creator | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -58,6 +59,7 @@ const ProjectDetail = () => {
   const fetchProject = async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       
       const { data, error } = await supabase
         .from('projects')
@@ -89,6 +91,8 @@ const ProjectDetail = () => {
       setCreator(creatorProfile);
     } catch (error) {
       console.error('Error fetching project:', error);
+      setProject(null);
+      setLoadError(true);
       toast({
         title: "Error",
         description: "Failed to load project",
@@ -175,7 +179,31 @@ const ProjectDetail = () => {
   }
 
   if (!project) {
-    return null;
+    return (
+      <>
+        <Navigation />
+        <main className="container mx-auto max-w-4xl px-4 py-16">
+          <section className="mx-auto max-w-lg text-center" aria-live="polite">
+            <h1 className="text-2xl font-semibold">{loadError ? 'Project could not be loaded' : 'Project unavailable'}</h1>
+            <p className="mt-3 text-muted-foreground">
+              {loadError ? 'Your project is still here. Check your connection and try again.' : 'This project may have been removed or is not available.'}
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              {loadError && (
+                <Button onClick={() => void fetchProject()}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Try again
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => navigate('/projects')}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back to projects
+              </Button>
+            </div>
+          </section>
+        </main>
+      </>
+    );
   }
 
   return (

@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { MessageSquare, Send, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/use-toast';
 import { formatDistanceToNow } from 'date-fns';
 
 interface RoomMessage {
@@ -29,6 +30,7 @@ interface RoomChatProps {
 
 export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) => {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [sending, setSending] = useState(false);
@@ -36,14 +38,20 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
 
   useEffect(() => {
     if (!roomId) return;
+    let active = true;
 
     const fetchMessages = async () => {
-      const { data: messagesData } = await supabase
+      const { data: messagesData, error } = await supabase
         .from('room_messages')
         .select('*')
         .eq('room_id', roomId)
         .order('created_at', { ascending: true })
         .limit(100);
+
+      if (error) {
+        if (active) toast({ title: 'Unable to load room chat', description: 'Try reopening the chat in a moment.', variant: 'destructive' });
+        return;
+      }
 
       if (messagesData && messagesData.length > 0) {
         const userIds = [...new Set(messagesData.map(m => m.user_id))];
@@ -56,7 +64,14 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           ...msg,
           profile: profiles?.find(p => p.user_id === msg.user_id),
         }));
-        setMessages(messagesWithProfiles as any);
+        if (!active) return;
+        setMessages(current => {
+          const byId = new Map(messagesWithProfiles.map(message => [message.id, message]));
+          current.forEach(message => byId.set(message.id, message));
+          return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)) as RoomMessage[];
+        });
+      } else if (active) {
+        setMessages(current => [...current]);
       }
     };
 
@@ -64,7 +79,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
 
     // Always subscribe while mounted so messages don't get missed when panel is closed
     const channel = supabase
-      .channel(`room-chat-${roomId}`)
+      .channel(`room-chat-${roomId}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {
@@ -74,6 +89,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           filter: `room_id=eq.${roomId}`,
         },
         async (payload) => {
+          if (!active) return;
           const newMsg = payload.new as RoomMessage;
           const { data: profile } = await supabase
             .from('profiles')
@@ -83,16 +99,18 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
 
           setMessages((prev) => {
             if (prev.some((m) => m.id === newMsg.id)) return prev;
-            return [...prev, { ...newMsg, profile: profile as any }];
+            return [...prev, { ...newMsg, profile: profile as RoomMessage['profile'] }]
+              .sort((a, b) => a.created_at.localeCompare(b.created_at));
           });
         }
       )
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
-  }, [roomId]);
+  }, [roomId, toast]);
 
   useEffect(() => {
     // Scroll to bottom on new messages
@@ -106,14 +124,16 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
 
     setSending(true);
     try {
-      await supabase.from('room_messages').insert({
+      const { error } = await supabase.from('room_messages').insert({
         room_id: roomId,
         user_id: user.id,
         content: newMessage.trim(),
       });
+      if (error) throw error;
       setNewMessage('');
     } catch (error) {
       console.error('Error sending message:', error);
+      toast({ title: 'Message not sent', description: 'Your draft is still here. Please try again.', variant: 'destructive' });
     } finally {
       setSending(false);
     }

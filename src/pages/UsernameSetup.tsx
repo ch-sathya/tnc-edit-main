@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { safeRedirectPath } from '@/lib/safeRedirect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,50 +14,61 @@ export default function UsernameSetup() {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
-  const { user } = useAuth();
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
+  const returnTo = safeRedirectPath(new URLSearchParams(location.search).get('redirect'));
+  const normalizedUsername = username.trim().toLowerCase();
+  const validUsername = /^[a-z0-9_-]{3,30}$/.test(normalizedUsername);
 
-  const checkUsername = async (value: string) => {
-    if (!value || value.length < 3) {
-      setAvailable(null);
-      return;
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/auth', { replace: true });
     }
+  }, [authLoading, user, navigate]);
 
-    // Basic username validation
-    const usernameRegex = /^[a-zA-Z0-9_-]+$/;
-    if (!usernameRegex.test(value)) {
-      setAvailable(false);
-      return;
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!user || !validUsername) {
+      setAvailable(null);
+      setAvailabilityError(null);
+      setChecking(false);
+      return () => {
+        cancelled = true;
+      };
     }
 
     setChecking(true);
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('username')
-        .eq('username', value.toLowerCase())
-        .single();
+    setAvailable(null);
+    setAvailabilityError(null);
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('user_id')
+          .eq('username', normalizedUsername)
+          .maybeSingle();
 
-      setAvailable(!data);
-    } catch (error) {
-      // If no data found, username is available
-      setAvailable(true);
-    } finally {
-      setChecking(false);
-    }
-  };
+        if (error) throw error;
+        if (!cancelled) setAvailable(!data || data.user_id === user.id);
+      } catch {
+        if (!cancelled) {
+          setAvailable(null);
+          setAvailabilityError('Could not verify this username. Try again.');
+        }
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    }, 350);
 
-  const handleUsernameChange = (value: string) => {
-    setUsername(value);
-    
-    // Debounce the check
-    const timeoutId = setTimeout(() => {
-      checkUsername(value);
-    }, 500);
-
-    return () => clearTimeout(timeoutId);
-  };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [normalizedUsername, user, validUsername]);
 
   const handleSkip = async () => {
     if (!user) return;
@@ -67,7 +79,7 @@ export default function UsernameSetup() {
         .update({ is_username_set: true })
         .eq('user_id', user.id);
       if (error) throw error;
-      navigate('/portfolio');
+      navigate(returnTo, { replace: true });
     } catch (error: any) {
       toast({
         title: 'Error',
@@ -82,27 +94,33 @@ export default function UsernameSetup() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!user || !username || !available) return;
+    if (!user || !validUsername || !available) return;
 
     setLoading(true);
     try {
       const { error } = await supabase
         .from('profiles')
         .update({ 
-          username: username.toLowerCase(),
+          username: normalizedUsername,
           is_username_set: true,
-          display_name: user.user_metadata?.full_name || username,
+          display_name: user.user_metadata?.full_name || normalizedUsername,
         })
         .eq('user_id', user.id);
 
-      if (error) throw error;
+      if (error) {
+        if (error.code === '23505') {
+          setAvailable(false);
+          throw new Error('That username was just taken. Choose another one.');
+        }
+        throw error;
+      }
 
       toast({
         title: 'Username set successfully!',
-        description: `Your portfolio is now available at /@${username}`,
+        description: `Your portfolio is now available at /in/${normalizedUsername}/`,
       });
 
-      navigate(`/@${username}`);
+      navigate(returnTo, { replace: true });
     } catch (error: any) {
       toast({
         title: 'Error setting username',
@@ -131,12 +149,12 @@ export default function UsernameSetup() {
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <span className="text-muted-foreground text-sm">@</span>
                 </div>
-                <Input
+            <Input
                   id="username"
                   type="text"
                   placeholder="yourname"
                   value={username}
-                  onChange={(e) => handleUsernameChange(e.target.value)}
+              onChange={(e) => setUsername(e.target.value.toLowerCase())}
                   className="pl-8"
                   disabled={loading}
                   minLength={3}
@@ -147,24 +165,25 @@ export default function UsernameSetup() {
               {username && (
                 <div className="text-sm">
                   {checking && <span className="text-muted-foreground">Checking availability...</span>}
+                  {!checking && availabilityError && <span className="text-destructive">{availabilityError}</span>}
                   {!checking && available === true && (
                     <span className="text-green-600">✓ Username available</span>
                   )}
-                  {!checking && available === false && (
+                  {!checking && !availabilityError && available === false && (
                     <span className="text-red-600">✗ Username not available</span>
                   )}
                 </div>
               )}
               
               <p className="text-xs text-muted-foreground">
-                Your portfolio will be available at: yoursite.com/@{username || 'yourname'}
+                Your portfolio will be available at: yoursite.com/in/{normalizedUsername || 'yourname'}/
               </p>
             </div>
 
             <div className="text-xs text-muted-foreground space-y-1">
               <p>Username requirements:</p>
               <ul className="list-disc list-inside space-y-1 ml-2">
-                <li>3-30 characters long</li>
+                  <li>3–30 characters long</li>
                 <li>Only letters, numbers, hyphens, and underscores</li>
                 <li>Cannot be changed once set</li>
               </ul>
@@ -173,7 +192,7 @@ export default function UsernameSetup() {
             <Button 
               type="submit" 
               className="w-full" 
-              disabled={loading || !username || !available || checking}
+              disabled={loading || !validUsername || !available || checking || !!availabilityError}
             >
               {loading ? 'Setting up...' : 'Create Portfolio'}
             </Button>

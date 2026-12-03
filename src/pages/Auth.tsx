@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Eye, EyeOff, ArrowLeft, CheckCircle, XCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { z } from 'zod';
+import { safeRedirectPath } from '@/lib/safeRedirect';
 
 type AuthMode = 'login' | 'signup' | 'forgot-password';
 
@@ -33,14 +34,46 @@ export default function Auth() {
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const returnTo = safeRedirectPath(new URLSearchParams(location.search).get('redirect'));
 
   useEffect(() => {
-    // If user is already authenticated, redirect appropriately
-    if (user && !authLoading) {
-      checkUserProfileSetup();
-    }
-  }, [user, authLoading]);
+    if (!user || authLoading) return;
+
+    let active = true;
+    const redirectSignedInUser = async () => {
+      try {
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('username, is_username_set')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        if (!active) return;
+        if (error) {
+          console.error('Error checking profile:', error);
+          navigate(returnTo, { replace: true });
+          return;
+        }
+
+        if (!profile || !profile.is_username_set) {
+          navigate(`/setup-username?redirect=${encodeURIComponent(returnTo)}`, { replace: true });
+        } else {
+          navigate(returnTo, { replace: true });
+        }
+      } catch (error) {
+        if (!active) return;
+        console.error('Error checking profile:', error);
+        navigate(returnTo, { replace: true });
+      }
+    };
+
+    void redirectSignedInUser();
+    return () => {
+      active = false;
+    };
+  }, [user, authLoading, navigate, returnTo]);
 
   // Validate email on change
   useEffect(() => {
@@ -65,33 +98,6 @@ export default function Auth() {
       setPasswordErrors([]);
     }
   }, [password, mode]);
-
-  const checkUserProfileSetup = async () => {
-    if (!user) return;
-
-    try {
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('username, is_username_set')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (error) {
-        console.error('Error checking profile:', error);
-        navigate('/portfolio');
-        return;
-      }
-
-      if (!profile || !profile.is_username_set) {
-        navigate('/setup-username');
-      } else {
-        navigate('/portfolio');
-      }
-    } catch (error) {
-      console.error('Error checking profile:', error);
-      navigate('/portfolio');
-    }
-  };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();

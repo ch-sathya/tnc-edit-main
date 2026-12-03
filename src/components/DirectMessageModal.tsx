@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -41,38 +41,91 @@ export const DirectMessageModal = ({ open, onOpenChange, otherUser }: DirectMess
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const userId = user?.id;
+  const otherUserId = otherUser.user_id;
+
+  const fetchMessages = useCallback(async (
+    currentUserId: string,
+    currentOtherUserId: string,
+    isCurrent: () => boolean,
+  ) => {
+    try {
+      const { data, error } = await supabase
+        .from('direct_messages')
+        .select('*')
+        .or(
+          `and(sender_id.eq.${currentUserId},receiver_id.eq.${currentOtherUserId}),and(sender_id.eq.${currentOtherUserId},receiver_id.eq.${currentUserId})`
+        )
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+      if (!isCurrent()) return;
+      setMessages(current => {
+        const byId = new Map((data || []).map(message => [message.id, message]));
+        current.forEach(message => byId.set(message.id, message));
+        return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      console.error('Error fetching messages:', error);
+      toast({ title: 'Error', description: 'Failed to load messages', variant: 'destructive' });
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
+  }, [toast]);
+
+  const markMessagesAsRead = useCallback(async (currentUserId: string, currentOtherUserId: string) => {
+    const { error } = await supabase
+      .from('direct_messages')
+      .update({ read: true })
+      .eq('sender_id', currentOtherUserId)
+      .eq('receiver_id', currentUserId)
+      .eq('read', false);
+    if (error) console.error('Error marking messages as read:', error);
+  }, []);
 
   useEffect(() => {
-    if (open && user && otherUser) {
-      fetchMessages();
-      markMessagesAsRead();
-
-      // Subscribe to new messages
-      const channel = supabase
-        .channel(`dm-${user.id}-${otherUser.user_id}`)
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'direct_messages',
-            filter: `sender_id=eq.${otherUser.user_id}`
-          },
-          (payload) => {
-            const newMsg = payload.new as Message;
-            if (newMsg.receiver_id === user.id) {
-              setMessages(prev => [...prev, newMsg]);
-              markMessagesAsRead();
-            }
-          }
-        )
-        .subscribe();
-
-      return () => {
-        supabase.removeChannel(channel);
-      };
+    if (!open || !userId) {
+      setLoading(false);
+      setMessages([]);
+      return;
     }
-  }, [open, user, otherUser]);
+
+    let active = true;
+    setLoading(true);
+    setMessages([]);
+    void fetchMessages(userId, otherUserId, () => active);
+    void markMessagesAsRead(userId, otherUserId);
+
+    const channel = supabase
+      .channel(`dm-${userId}-${otherUserId}-${crypto.randomUUID()}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'direct_messages',
+          filter: `sender_id=eq.${otherUserId}`
+        },
+        (payload) => {
+          if (!active) return;
+          const newMsg = payload.new as Message;
+          if (newMsg.receiver_id === userId) {
+            setMessages(prev => {
+              if (prev.some(message => message.id === newMsg.id)) return prev;
+              return [...prev, newMsg].sort((a, b) => a.created_at.localeCompare(b.created_at));
+            });
+            void markMessagesAsRead(userId, otherUserId);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [open, userId, otherUserId, fetchMessages, markMessagesAsRead]);
 
   useEffect(() => {
     // Scroll to bottom when messages change
@@ -80,49 +133,6 @@ export const DirectMessageModal = ({ open, onOpenChange, otherUser }: DirectMess
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
-
-  const fetchMessages = async () => {
-    if (!user) return;
-
-    try {
-      setLoading(true);
-      
-      const { data, error } = await supabase
-        .from('direct_messages')
-        .select('*')
-        .or(
-          `and(sender_id.eq.${user.id},receiver_id.eq.${otherUser.user_id}),and(sender_id.eq.${otherUser.user_id},receiver_id.eq.${user.id})`
-        )
-        .order('created_at', { ascending: true });
-
-      if (error) throw error;
-      setMessages(data || []);
-    } catch (error) {
-      console.error('Error fetching messages:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load messages",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const markMessagesAsRead = async () => {
-    if (!user) return;
-
-    try {
-      await supabase
-        .from('direct_messages')
-        .update({ read: true })
-        .eq('sender_id', otherUser.user_id)
-        .eq('receiver_id', user.id)
-        .eq('read', false);
-    } catch (error) {
-      console.error('Error marking messages as read:', error);
-    }
-  };
 
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,7 +155,10 @@ export const DirectMessageModal = ({ open, onOpenChange, otherUser }: DirectMess
 
       if (error) throw error;
 
-      setMessages(prev => [...prev, data]);
+      setMessages(prev => {
+        if (prev.some(message => message.id === data.id)) return prev;
+        return [...prev, data].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      });
       setNewMessage('');
     } catch (error) {
       console.error('Error sending message:', error);

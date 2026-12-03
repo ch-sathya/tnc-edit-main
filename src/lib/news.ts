@@ -39,7 +39,7 @@ const getCacheKey = (options: NewsQueryOptions = {}): string => {
     limit: options.limit,
     offset: options.offset,
     search: options.search,
-    tags: options.tags?.sort(),
+    tags: options.tags ? [...options.tags].sort() : undefined,
     cursor: options.cursor
   });
 };
@@ -195,19 +195,7 @@ export const fetchNews = async (options: NewsQueryOptions = {}): Promise<NewsRes
     if (options.search) q = q.ilike('title', `%${options.search.replace(/[%_]/g, '')}%`);
     const { data, error, count } = await q;
     if (error) throw error;
-    const articles: NewsArticle[] = (data ?? []).map((r: any) => ({
-      id: r.id,
-      title: r.title,
-      summary: r.excerpt || r.content?.slice(0, 200) || '',
-      content: r.content || '',
-      author: r.source || 'The Night Club',
-      published_at: r.created_at,
-      source_url: r.source_url || '',
-      category: r.category || 'tech',
-      tags: r.tags || [],
-      image_url: r.image_url || undefined,
-      read_time: Math.max(1, Math.round((r.content || '').split(/\s+/).length / 200)),
-    }));
+    const articles: NewsArticle[] = (data ?? []).map(mapNewsRecord);
     const total = count ?? articles.length;
     const newsData: NewsResponse = {
       articles,
@@ -233,19 +221,34 @@ export const fetchNews = async (options: NewsQueryOptions = {}): Promise<NewsRes
   }
 };
 
+const mapNewsRecord = (record: any): NewsArticle => ({
+  id: record.id,
+  title: record.title,
+  summary: record.excerpt || record.content?.slice(0, 200) || '',
+  content: record.content || '',
+  author: record.source || 'The Night Club',
+  published_at: record.created_at,
+  source_url: record.source_url || '',
+  category: record.category || 'tech',
+  tags: record.tags || [],
+  image_url: record.image_url || undefined,
+  read_time: Math.max(1, Math.round((record.content || '').split(/\s+/).length / 200)),
+});
+
 /**
  * Fetch a single news article by ID
  */
 export const fetchNewsArticle = async (articleId: string): Promise<NewsArticle | null> => {
   try {
-    const allNews = await fetchNews({ limit: 200 });
-    const article = allNews.articles.find(a => a.id === articleId);
-    
-    if (!article) {
-      return null;
-    }
+    const { data, error } = await (supabase as any)
+      .from('news')
+      .select('id,title,content,excerpt,category,tags,image_url,source_url,source,created_at')
+      .eq('id', articleId)
+      .eq('published', true)
+      .maybeSingle();
 
-    return article;
+    if (error) throw error;
+    return data ? mapNewsRecord(data) : null;
   } catch (error) {
     throw new NewsErrorClass({
       message: 'Failed to fetch news article',

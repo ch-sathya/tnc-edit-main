@@ -10,3 +10,4 @@
 - [ ] Phase 7 — release gates: accessibility, metadata, monitoring, backup/recovery, production-like end-to-end checks, publish decision.
 - [ ] First implementation batch — fix news detail routing/lookup, auth return paths and username race/normalization, failed room save/chat handling, and project detail error recovery.
 - [ ] Re-run the relevant test suites and verify public pages in the running preview; signed-in and deployed-backend checks remain subject to session/access.
+- [x] Reproduced the 13 failing News API tests; the shared Supabase test mock lacked `.range()`. A signed-in session cannot be minted for this user-managed Supabase project.
