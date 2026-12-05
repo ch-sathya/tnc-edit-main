@@ -16,9 +16,10 @@ interface RoomMessage {
   content: string;
   created_at: string;
   profile?: {
-    display_name: string;
-    username: string;
-    avatar_url: string;
+    user_id: string;
+    display_name: string | null;
+    username: string | null;
+    avatar_url: string | null;
   };
 }
 
@@ -39,6 +40,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
   useEffect(() => {
     if (!roomId) return;
     let active = true;
+    setMessages([]);
 
     const fetchMessages = async () => {
       const { data: messagesData, error } = await supabase
@@ -60,13 +62,13 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           .select('user_id, display_name, username, avatar_url')
           .in('user_id', userIds);
 
-        const messagesWithProfiles = messagesData.map(msg => ({
+        const messagesWithProfiles: RoomMessage[] = messagesData.map(msg => ({
           ...msg,
           profile: profiles?.find(p => p.user_id === msg.user_id),
         }));
         if (!active) return;
         setMessages(current => {
-          const byId = new Map(messagesWithProfiles.map(message => [message.id, message]));
+          const byId = new Map<string, RoomMessage>(messagesWithProfiles.map(message => [message.id, message]));
           current.forEach(message => byId.set(message.id, message));
           return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)) as RoomMessage[];
         });
@@ -93,13 +95,13 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           const newMsg = payload.new as RoomMessage;
           const { data: profile } = await supabase
             .from('profiles')
-            .select('display_name, username, avatar_url')
+            .select('user_id, display_name, username, avatar_url')
             .eq('user_id', newMsg.user_id)
             .single();
 
           setMessages((prev) => {
             if (prev.some((m) => m.id === newMsg.id)) return prev;
-            return [...prev, { ...newMsg, profile: profile as RoomMessage['profile'] }]
+            return [...prev, { ...newMsg, profile: profile ?? undefined }]
               .sort((a, b) => a.created_at.localeCompare(b.created_at));
           });
         }
@@ -176,8 +178,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           ) : (
             messages.map((message) => {
               const isOwn = message.user_id === user?.id;
-              const displayName = (message.profile as any)?.display_name || 
-                                 (message.profile as any)?.username || 'User';
+              const displayName = message.profile?.display_name || message.profile?.username || 'User';
               
               return (
                 <div

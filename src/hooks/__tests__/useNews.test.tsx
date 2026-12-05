@@ -2,6 +2,70 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode } from 'react';
+import { vi } from 'vitest';
+
+vi.mock('@/lib/news', () => {
+  const articles = [
+    {
+      id: 'news-react',
+      title: 'React releases a new version',
+      summary: 'A frontend technology update.',
+      content: 'Article content',
+      author: 'React Team',
+      published_at: '2026-01-03T00:00:00.000Z',
+      source_url: 'https://react.dev/blog',
+      category: 'tech',
+      tags: ['react'],
+      read_time: 2,
+      featured: true,
+    },
+    {
+      id: 'news-ai',
+      title: 'AI research update',
+      summary: 'An artificial intelligence update.',
+      content: 'AI article content',
+      author: 'Research Team',
+      published_at: '2026-01-02T00:00:00.000Z',
+      source_url: 'https://example.org/ai',
+      category: 'ai',
+      tags: ['ai'],
+      read_time: 3,
+      featured: false,
+    },
+  ];
+
+  const page = (items: typeof articles, limit = 12, offset = 0) => ({
+    articles: items.slice(offset, offset + limit),
+    total: items.length,
+    hasMore: offset + limit < items.length,
+    nextCursor: String(offset + limit),
+  });
+
+  const fetchNews = vi.fn(async (options: Record<string, unknown> = {}) => {
+    let filtered = [...articles];
+    if (typeof options.category === 'string' && options.category !== 'all') {
+      filtered = filtered.filter(article => article.category === options.category);
+    }
+    if (typeof options.search === 'string') {
+      const query = options.search.toLowerCase();
+      filtered = filtered.filter(article => article.title.toLowerCase().includes(query));
+    }
+    if (options.featured) filtered = filtered.filter(article => article.featured);
+    return page(filtered, Number(options.limit ?? 12), Number(options.offset ?? 0));
+  });
+
+  return {
+    fetchNews,
+    fetchNewsArticle: vi.fn(async (id: string) => articles.find(article => article.id === id) ?? null),
+    fetchFeaturedNews: vi.fn(async (limit = 5) => articles.filter(article => article.featured).slice(0, limit)),
+    searchNews: vi.fn(async (query: string, options: Record<string, unknown> = {}) => {
+      const matching = articles.filter(article => article.title.toLowerCase().includes(query.toLowerCase()));
+      return page(matching, Number(options.limit ?? 12), Number(options.offset ?? 0));
+    }),
+    clearNewsCache: vi.fn(),
+  };
+});
+
 import { 
   useNews, 
   useNewsArticle, 
@@ -71,7 +135,7 @@ describe('News Hooks', () => {
   describe('useNewsArticle', () => {
     it('should fetch a single article', async () => {
       const wrapper = createWrapper();
-      const articleId = '1';
+      const articleId = 'news-react';
       const { result } = renderHook(() => useNewsArticle(articleId), { wrapper });
 
       expect(result.current.isLoading).toBe(true);
