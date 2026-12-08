@@ -1475,6 +1475,19 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: Json
       }
+      get_shared_snippet: {
+        Args: { p_short_code: string }
+        Returns: {
+          code: string
+          created_at: string
+          id: string
+          input: string
+          language: string
+          short_code: string
+          title: string
+          view_count: number
+        }[]
+      }
       increment_snippet_view_count: {
         Args: { snippet_code: string }
         Returns: undefined
