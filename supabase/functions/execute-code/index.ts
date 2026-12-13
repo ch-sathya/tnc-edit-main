@@ -1,5 +1,5 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { readJson } from '../_shared/readJson.ts';
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -72,7 +72,6 @@ async function executeJavaScript(code: string, input?: string): Promise<ExecuteR
     blobUrl = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'application/javascript' }));
     worker = new Worker(blobUrl, {
       type: 'module',
-      // @ts-expect-error Deno-specific worker options
       deno: { permissions: 'none' },
     });
   } catch (_err) {
@@ -251,9 +250,13 @@ const MAX_CODE_LENGTH = 100_000;
 const MAX_INPUT_LENGTH = 10_000;
 const MAX_OUTPUT_LENGTH = 50_000;
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { ...corsHeaders, Allow: 'POST, OPTIONS' } });
   }
 
   const json = (body: unknown, status = 200) =>
@@ -276,11 +279,15 @@ serve(async (req) => {
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(
       authHeader.replace('Bearer ', ''),
     );
-    if (claimsError || !claimsData?.claims) {
+    if (claimsError || !claimsData?.claims?.sub || claimsData.claims.role !== 'authenticated') {
       return json({ success: false, error: 'Unauthorized', output: '', executionTime: 0 }, 401);
     }
 
-    const body = await req.json().catch(() => null) as ExecuteRequest | null;
+    const payload = await readJson(req, 680000);
+    if (payload.status !== 200) {
+      return json({ success: false, error: payload.error, output: '', executionTime: 0 }, payload.status);
+    }
+    const body = payload.value as ExecuteRequest | null;
     const code = typeof body?.code === 'string' ? body.code : '';
     const language = typeof body?.language === 'string' ? body.language : '';
     const input = typeof body?.input === 'string' ? body.input : undefined;
@@ -298,7 +305,7 @@ serve(async (req) => {
       return json({ success: false, error: 'Input exceeds 10,000 characters', output: '', executionTime: 0 }, 400);
     }
 
-    console.log(`Executing ${language} code (${code.length} chars)`);
+
 
 
     let result: ExecuteResponse;
@@ -334,13 +341,13 @@ serve(async (req) => {
     }
 
     return json(result);
-  } catch (error) {
-    console.error('Execute code error:', error);
+  } catch {
+    console.error('Execution request failed');
     return json(
       {
         success: false,
         output: '',
-        error: error instanceof Error ? error.message : 'Server error',
+        error: 'Execution unavailable',
         executionTime: 0,
       },
       500,

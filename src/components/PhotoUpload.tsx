@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 
 interface PhotoUploadProps {
   currentAvatar?: string;
-  onAvatarChange: (url: string) => void;
+  onAvatarChange: (url: string) => Promise<void>;
   userName?: string;
 }
 
@@ -17,81 +17,50 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({
   userName 
 }) => {
   const [isUploading, setIsUploading] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const { toast } = useToast();
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      toast({
-        title: "Invalid file type",
-        description: "Please select an image file",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    // Validate file size (5MB max)
-    if (file.size > 5 * 1024 * 1024) {
-      toast({
-        title: "File too large",
-        description: "Please select an image smaller than 5MB",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    setIsUploading(true);
-
+  React.useEffect(() => {
     try {
-      // Create preview
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        setPreviewUrl(result);
-      };
-      reader.readAsDataURL(file);
+      localStorage.removeItem('user-avatar');
+    } catch {
+      // Some browsers disable storage.
+    }
+  }, []);
 
-      // Create a data URL that will persist
-      const dataURL = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => resolve(e.target?.result as string);
-        reader.readAsDataURL(file);
-      });
-      
-      // Save to localStorage for persistence
-      localStorage.setItem('user-avatar', dataURL);
-      
-      onAvatarChange(dataURL);
-      setPreviewUrl(null);
+  const save = async (file?: File) => {
+    setIsUploading(true);
+    try {
+      let url = '';
+      if (file) {
+        url = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reader.onabort = () => reject(new Error('Read failed'));
+          reader.readAsDataURL(file);
+        });
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+      }
+      await onAvatarChange(url);
+      toast({ title: file ? 'Avatar updated' : 'Avatar removed' });
+    } catch {
+      toast({ title: 'Could not save profile photo', variant: 'destructive' });
+    } finally {
       setIsUploading(false);
-      toast({
-        title: "Avatar updated",
-        description: "Your profile photo has been updated successfully"
-      });
-
-    } catch (error) {
-      console.error('Error uploading photo:', error);
-      setIsUploading(false);
-      toast({
-        title: "Upload failed",
-        description: "Failed to upload photo. Please try again.",
-        variant: "destructive"
-      });
     }
   };
 
-  const removePhoto = () => {
-    localStorage.removeItem('user-avatar');
-    onAvatarChange('');
-    setPreviewUrl(null);
-    toast({
-      title: "Avatar removed",
-      description: "Profile photo has been removed"
-    });
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/gif'].includes(file.type) ||
+        !file.size || file.size > 5 * 1024 * 1024) {
+      toast({ title: 'Choose a JPG, PNG or GIF up to 5MB', variant: 'destructive' });
+      return;
+    }
+    void save(file);
   };
 
   return (
@@ -99,7 +68,7 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({
       <div className="relative group">
         <Avatar className="h-32 w-32 ring-4 ring-background shadow-lg flex-shrink-0">
           <AvatarImage 
-            src={previewUrl || currentAvatar || '/placeholder.svg'} 
+            src={currentAvatar || '/placeholder.svg'}
             alt="Profile" 
             className={`object-cover w-full h-full ${isUploading ? 'opacity-50' : ''}`}
             style={{ objectFit: 'cover', objectPosition: 'center' }}
@@ -136,7 +105,7 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({
           <Button 
             variant="outline" 
             size="sm" 
-            onClick={removePhoto}
+            onClick={() => void save()}
             disabled={isUploading}
             className="text-destructive hover:text-destructive-foreground"
           >
@@ -149,7 +118,8 @@ export const PhotoUpload: React.FC<PhotoUploadProps> = ({
       <Input
         id="photo-upload"
         type="file"
-        accept="image/*"
+        aria-label="Choose profile photo"
+        accept="image/jpeg,image/png,image/gif"
         onChange={handleFileSelect}
         className="hidden"
         disabled={isUploading}

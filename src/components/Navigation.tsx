@@ -26,14 +26,14 @@ const Navigation: React.FC = () => {
       <div className="flex items-center justify-between h-16 w-full">
         <div className="flex items-center gap-2 pl-3">
           <MobileNav />
-          <motion.h1
+          <motion.button type="button"
             className="text-xl md:text-2xl font-bold text-foreground cursor-pointer tracking-tight"
             onClick={() => navigate('/')}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
           >
             The Night Club
-          </motion.h1>
+          </motion.button>
         </div>
 
         <div className="flex items-center space-x-2 md:space-x-3 pr-3">
@@ -45,6 +45,8 @@ const Navigation: React.FC = () => {
                 const isActive = location.pathname === item.path;
                 return (
                   <Button
+                    aria-label={item.label}
+                    aria-current={isActive ? "page" : undefined}
                     key={item.path}
                     variant={isActive ? "default" : "ghost"}
                     size="sm"

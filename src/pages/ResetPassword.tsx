@@ -1,3 +1,4 @@
+import { acceptsPassword, passwordHint } from '@/lib/passwordPolicy';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -45,10 +46,10 @@ export default function ResetPassword() {
       return;
     }
 
-    if (password.length < 6) {
+    if (!acceptsPassword(password)) {
       toast({
-        title: "Password too short",
-        description: "Password must be at least 6 characters long.",
+        title: "Check your password",
+        description: passwordHint,
         variant: "destructive",
       });
       return;
@@ -71,10 +72,10 @@ export default function ResetPassword() {
       setTimeout(() => {
         navigate('/');
       }, 2000);
-    } catch (error: any) {
+    } catch {
       toast({
         title: "Error",
-        description: error.message,
+        description: "Could not update your password. Request a new reset link and try again.",
         variant: "destructive",
       });
     } finally {
@@ -107,7 +108,7 @@ export default function ResetPassword() {
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
           <CardDescription>
-            Enter your new password below.
+            {passwordHint}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -122,13 +123,14 @@ export default function ResetPassword() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter new password"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   className="absolute right-2 top-1/2 -translate-y-1/2 h-auto p-1"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -145,7 +147,7 @@ export default function ResetPassword() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Confirm new password"
                 required
-                minLength={6}
+                minLength={8}
               />
             </div>
             

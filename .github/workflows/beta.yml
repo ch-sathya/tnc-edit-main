@@ -18,10 +18,15 @@ jobs:
       - run: npm ci
       - run: npm run test:run
       - run: npm run test:project-files
+      - run: npm run test:entitlements
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - run: deno check --no-lock --node-modules-dir=none supabase/functions/{ai-chat,delete-account,execute-code}/index.ts
+      - run: deno run --check --no-lock --node-modules-dir=none --allow-read=supabase/functions --allow-env scripts/check-edge.ts
+      - run: npm audit --audit-level=high
       - run: npm run build
       - name: Check public branding
         run: |
           test -s dist/social.png
-          if grep -rilE 'lovable|gptengineer' dist/index.html dist/assets --include='*.js' --include='*.html'; then
-            exit 1
-          fi
+          node scripts/check-branding.mjs

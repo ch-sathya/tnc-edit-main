@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { readSearches, saveSearches } from '@/lib/searchHistory';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, User, FolderOpen, Users, GitBranch, Loader2, Command } from 'lucide-react';
 import {
@@ -25,21 +26,24 @@ interface SearchResult {
 }
 
 export const GlobalSearch: React.FC = () => {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  return <SearchDialog key={user?.id ?? 'guest'} userId={user?.id} />;
+};
+
+function SearchDialog({ userId }: { userId?: string }) {
+  const generation = useRef(0);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const navigate = useNavigate();
-  const { user } = useAuth();
 
-  // Load recent searches from localStorage
+
   useEffect(() => {
-    const stored = localStorage.getItem('recentSearches');
-    if (stored) {
-      setRecentSearches(JSON.parse(stored));
-    }
-  }, []);
+    setRecentSearches(readSearches(userId));
+  }, [userId]);
 
   // Keyboard shortcut (Cmd/Ctrl + K)
   useEffect(() => {
@@ -54,7 +58,8 @@ export const GlobalSearch: React.FC = () => {
   }, []);
 
   // Search function
-  const performSearch = useCallback(async (searchQuery: string) => {
+  const performSearch = useCallback(async (input: string, request: number) => {
+    const searchQuery = input.trim().slice(0, 100).replace(/[^\p{L}\p{N} .@+#-]/gu, ' ').trim();
     if (!searchQuery.trim() || searchQuery.length < 2) {
       setResults([]);
       return;
@@ -68,6 +73,7 @@ export const GlobalSearch: React.FC = () => {
       const { data: users } = await supabase
         .from('profiles')
         .select('user_id, username, display_name, avatar_url')
+        .eq('is_public', true)
         .or(`username.ilike.%${searchQuery}%,display_name.ilike.%${searchQuery}%`)
         .limit(5);
 
@@ -144,18 +150,21 @@ export const GlobalSearch: React.FC = () => {
         });
       }
 
-      setResults(searchResults);
-    } catch (error) {
-      console.error('Search error:', error);
+      if (generation.current === request) setResults(searchResults);
+    } catch {
+      if (generation.current === request) setResults([]);
     } finally {
-      setLoading(false);
+      if (generation.current === request) setLoading(false);
     }
   }, []);
 
   // Debounced search
   useEffect(() => {
+    const request = ++generation.current;
+    setResults([]);
+    setLoading(false);
     const timer = setTimeout(() => {
-      performSearch(query);
+      performSearch(query, request);
     }, 300);
     return () => clearTimeout(timer);
   }, [query, performSearch]);
@@ -164,7 +173,7 @@ export const GlobalSearch: React.FC = () => {
     // Save to recent searches
     const newRecent = [result.title, ...recentSearches.filter(r => r !== result.title)].slice(0, 5);
     setRecentSearches(newRecent);
-    localStorage.setItem('recentSearches', JSON.stringify(newRecent));
+    saveSearches(newRecent, userId);
     
     setOpen(false);
     setQuery('');
@@ -228,6 +237,10 @@ export const GlobalSearch: React.FC = () => {
                   {search}
                 </CommandItem>
               ))}
+              <CommandItem onSelect={() => {
+                saveSearches([], userId);
+                setRecentSearches([]);
+              }}>Clear recent searches</CommandItem>
             </CommandGroup>
           )}
 

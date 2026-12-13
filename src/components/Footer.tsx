@@ -1,3 +1,4 @@
+import { policyLinks } from '@/config/information';
 import React from 'react';
 import { Mail } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
@@ -25,6 +26,8 @@ const Footer: React.FC = () => {
 
             {[
               { title: "Platform", links: [
+                { label: "About", href: "/about" },
+                { label: "Settings", href: "/settings" },
                 { label: "Collaborate", href: "/collaborate" },
                 { label: "Showcase", href: "/projects" },
                 { label: "Pricing", href: "/pricing" },
@@ -34,11 +37,7 @@ const Footer: React.FC = () => {
                 { label: "Connections", href: "/connections" },
                 { label: "News", href: "/news" },
               ]},
-              { title: "Legal", links: [
-                { label: "Privacy Policy", href: "/privacy" },
-                { label: "Terms & Conditions", href: "/terms" },
-                { label: "Settings", href: "/settings" },
-              ]},
+              { title: "Policies", links: policyLinks },
             ].map((section) => (
               <div key={section.title}>
                 <h4 className="font-semibold text-foreground mb-4 text-sm tracking-wide uppercase">{section.title}</h4>

@@ -29,6 +29,10 @@ const Settings = lazy(() => import("./pages/Settings"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const JoinRoom = lazy(() => import("./pages/JoinRoom"));
 const Pricing = lazy(() => import("./pages/Pricing"));
+const About = lazy(() => import("./pages/Information").then(m => ({ default: m.About })));
+const Security = lazy(() => import("./pages/Information").then(m => ({ default: m.Security })));
+const DataRights = lazy(() => import("./pages/Information").then(m => ({ default: m.DataRights })));
+const Cookies = lazy(() => import("./pages/Information").then(m => ({ default: m.Cookies })));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -99,6 +103,10 @@ const AnimatedRoutes = () => {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/pricing" element={<Pricing />} />
             <Route path="/vibe-code" element={<Navigate to="/collaborate" replace />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/security" element={<Security />} />
+            <Route path="/data-rights" element={<DataRights />} />
+            <Route path="/cookies" element={<Cookies />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/snippet/:shortCode" element={<SharedSnippet />} />
@@ -124,7 +132,7 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter>
           <AmbientBackground />
           <NoiseOverlay />
           <SmoothCursor />

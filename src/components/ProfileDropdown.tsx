@@ -33,11 +33,11 @@ const ProfileDropdown: React.FC = () => {
   if (!user) {
     return (
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/auth')}>
+        <Button aria-label="Sign In" variant="ghost" size="sm" onClick={() => navigate('/auth')}>
           <LogIn className="h-4 w-4 mr-2" />
           <span className="hidden sm:inline">Sign In</span>
         </Button>
-        <Button size="sm" onClick={() => navigate('/auth')}>
+        <Button aria-label="Sign Up" size="sm" onClick={() => navigate('/auth?mode=signup')}>
           <UserPlus className="h-4 w-4 mr-2" />
           <span className="hidden sm:inline">Sign Up</span>
         </Button>
@@ -48,7 +48,7 @@ const ProfileDropdown: React.FC = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+        <Button aria-label="Account menu" variant="ghost" className="relative h-8 w-8 rounded-full">
           <Avatar className="h-8 w-8">
             <AvatarImage src={profile?.avatar_url} alt={profile?.display_name || profile?.username} />
             <AvatarFallback className="text-xs bg-primary text-primary-foreground">

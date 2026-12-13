@@ -4,12 +4,14 @@ import { resolve } from 'path';
 export default defineConfig({
   test: {
     globals: true,
+    pool: "vmThreads",
+    maxWorkers: 2,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
 });

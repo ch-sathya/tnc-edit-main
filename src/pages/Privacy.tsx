@@ -1,21 +1,26 @@
 import { LegalPage } from '@/components/LegalPage';
 
-const Privacy = () => (
-  <LegalPage
-    title="Privacy Policy"
-    updated="October 3, 2026"
-    sections={[
-      { heading: '1. Who we are', body: ['The Night Club ("TNC", "we", "us") operates this website from Telangana, India. This policy explains what we collect and how we use it.'] },
-      { heading: '2. Information we collect', body: ['Account details you give us (email, username, display name, photo, banner).', 'Profile content you add: bio, skills, work history, education, certifications, projects and GitHub links.', 'Content you create: posts, comments, chat messages and code in collaboration rooms.', 'Basic technical data such as browser type and sign-in times, used to keep the service secure.'] },
-      { heading: '3. How we use it', body: ['To run your account, show your public portfolio, power real-time collaboration and communities, prevent abuse, and improve the service. We do not sell your personal data.'] },
-      { heading: '4. Public information', body: ['If your profile is public, your portfolio at /in/username/ can be viewed by anyone. You can make it private in Settings.'] },
-      { heading: '5. Storage and security', body: ['Data is stored with our hosting provider using access controls and encryption in transit. No method is perfectly secure, but we take reasonable steps to protect your information.'] },
-      { heading: '6. Your rights', body: ['You may access, correct or delete your data. You can delete your account from Settings, which removes your profile and content. Under the Digital Personal Data Protection Act, 2023 (India), you may also contact us to exercise your rights.'] },
-      { heading: '7. Cookies', body: ['We use essential storage only to keep you signed in. We do not use advertising cookies.'] },
-      { heading: '8. Children', body: ['The service is not intended for anyone under 13.'] },
-      { heading: '9. Changes', body: ['We may update this policy and will change the effective date above when we do.'] },
-    ]}
-  />
-);
-
-export default Privacy;
+export default function Privacy() {
+  return <LegalPage title="Privacy Policy" updated="December 13, 2026" sections={[
+    { heading: 'Who runs the service', body: [
+      'The Night Club operates from Telangana, India. We help developers work together and publish portfolios. The service is not intended for children under 13. Local rules may require a higher age or parental consent.',
+    ] },
+    { heading: 'What we collect and why', body: [
+      'Supabase Auth processes your email and credentials to create your account, confirm your email, restore access and maintain a session. Our hosting and authentication providers may record IP addresses, browser information, timestamps and request failures for delivery and security.',
+      'You choose which profile details to add, including photos, work history, education, skills and repository links. We use them to display your portfolio and help others find your work.',
+      'We store project files, shared snippets, messages, posts, connections and invitations to provide the features you use. A collaboration room can transmit your edits, cursor, display name and presence to other participants.',
+    ] },
+    { heading: 'Who can see your work', body: [
+      'Public portfolios, published projects, community posts and shared links can reach people outside your team. Changing profile visibility does not retract other publications or copies. Room participants can copy what you share. Avoid including passwords or confidential material.',
+    ] },
+    { heading: 'Service providers and transfers', body: [
+      'Supabase handles authentication, database records, file storage and real-time updates. Hosting providers deliver the site. External fonts and editor assets may send your browser’s IP address and request details to their providers. Providers may process information outside India.',
+      'JavaScript and TypeScript snippets run in the browser. Saving files, collaborating and requesting server-side format checks can send content to the backend. If AI chat is enabled, submitted messages go through the Lovable AI gateway to a model provider and chat history may be stored.',
+      'We do not sell personal information. We may disclose information to comply with legal duties or protect people and the service.',
+    ] },
+    { heading: 'Retention and choices', body: [
+      'Account data and saved work generally remain while your account or publication is active. Account deletion requests removal of linked records. Provider logs, backups, legal records and copies others made can persist. We have not established a uniform deletion period across providers.',
+      'Use Settings to adjust profile visibility or request account deletion. See Data Protection & User Rights for requests and the Cookie Policy for device storage. We update the date on this page when the policy changes.',
+    ] },
+  ]} />;
+}

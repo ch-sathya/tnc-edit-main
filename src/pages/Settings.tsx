@@ -1,3 +1,6 @@
+import { acceptsPassword, passwordHint } from '@/lib/passwordPolicy';
+import { ProfileVisibility } from '@/components/ProfileVisibility';
+import { informationLinks } from '@/config/information';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navigation from '@/components/Navigation';
@@ -28,7 +31,7 @@ import { useOnboardingTour } from '@/components/OnboardingTour';
 
 const Settings = () => {
   const { user } = useAuth();
-  const { profile } = useProfile();
+  const { profile, refresh } = useProfile();
   const { resetTour } = useOnboardingTour();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -48,20 +51,14 @@ const Settings = () => {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleAvatarChange = async (url: string) => {
-    if (!user) return;
-
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ avatar_url: url })
-        .eq('user_id', user.id);
-
-      if (error) throw error;
-      toast({ title: 'Avatar updated successfully' });
-    } catch (error) {
-      console.error('Error updating avatar:', error);
-      toast({ title: 'Failed to update avatar', variant: 'destructive' });
-    }
+    if (!user) throw new Error('Sign in required');
+    const { error } = await supabase.from('profiles')
+      .update({ avatar_url: url || null })
+      .eq('user_id', user.id)
+      .select('user_id')
+      .single();
+    if (error) throw error;
+    await refresh();
   };
 
   const handlePasswordChange = async () => {
@@ -70,8 +67,8 @@ const Settings = () => {
       return;
     }
 
-    if (newPassword.length < 8) {
-      toast({ title: 'Password must be at least 8 characters', variant: 'destructive' });
+    if (!acceptsPassword(newPassword)) {
+      toast({ title: passwordHint, variant: 'destructive' });
       return;
     }
 
@@ -83,8 +80,8 @@ const Settings = () => {
       toast({ title: 'Password updated successfully' });
       setNewPassword('');
       setConfirmNewPassword('');
-    } catch (error: any) {
-      toast({ title: error.message || 'Failed to update password', variant: 'destructive' });
+    } catch {
+      toast({ title: 'Password update failed. Sign in again and retry.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -127,12 +124,11 @@ const Settings = () => {
       
       toast({ title: 'Account deleted successfully' });
       navigate('/');
-    } catch (error: any) {
-      console.error('Error deleting account:', error);
-      toast({ 
-        title: 'Failed to delete account', 
-        description: error.message,
-        variant: 'destructive' 
+    } catch {
+      toast({
+        title: 'Could not confirm account deletion',
+        description: 'Contact support before retrying. Some records may already have been removed.',
+        variant: 'destructive'
       });
     } finally {
       setIsDeleting(false);
@@ -152,19 +148,19 @@ const Settings = () => {
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="account" className="flex items-center gap-2">
                 <User className="h-4 w-4" />
-                <span className="hidden sm:inline">Account</span>
+                <span className="sr-only sm:not-sr-only">Account</span>
               </TabsTrigger>
               <TabsTrigger value="notifications" className="flex items-center gap-2">
                 <Bell className="h-4 w-4" />
-                <span className="hidden sm:inline">Notifications</span>
+                <span className="sr-only sm:not-sr-only">Notifications</span>
               </TabsTrigger>
               <TabsTrigger value="privacy" className="flex items-center gap-2">
                 <Shield className="h-4 w-4" />
-                <span className="hidden sm:inline">Privacy</span>
+                <span className="sr-only sm:not-sr-only">Privacy</span>
               </TabsTrigger>
               <TabsTrigger value="appearance" className="flex items-center gap-2">
                 <Palette className="h-4 w-4" />
-                <span className="hidden sm:inline">Appearance</span>
+                <span className="sr-only sm:not-sr-only">Appearance</span>
               </TabsTrigger>
             </TabsList>
 
@@ -211,7 +207,7 @@ const Settings = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Change Password</CardTitle>
-                  <CardDescription>Update your account password</CardDescription>
+                  <CardDescription>{passwordHint}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
@@ -320,24 +316,9 @@ const Settings = () => {
                   <CardDescription>Control who can see your profile</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Public Profile</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Allow others to view your profile
-                      </p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Show Email</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Display email on your public profile
-                      </p>
-                    </div>
-                    <Switch />
-                  </div>
+                  {user && typeof profile?.is_public === 'boolean'
+                    ? <ProfileVisibility key={user.id} userId={user.id} initial={profile.is_public} />
+                    : <p role="status">Profile visibility unavailable. Reload to try again.</p>}
                 </CardContent>
               </Card>
 
@@ -351,8 +332,7 @@ const Settings = () => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <p className="text-sm text-muted-foreground">
-                    Once you delete your account, there is no going back. All your data including 
-                    projects, repositories, messages, and collaborations will be permanently deleted.
+                    Save a copy of your work before deleting your account. Other people’s copies and provider backups may remain.
                   </p>
                   <Button 
                     variant="destructive" 
@@ -390,8 +370,9 @@ const Settings = () => {
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3">
                   <Button variant="outline" onClick={resetTour}>Restart guide</Button>
-                  <Button variant="ghost" onClick={() => navigate('/privacy')}>Privacy Policy</Button>
-                  <Button variant="ghost" onClick={() => navigate('/terms')}>Terms & Conditions</Button>
+                  {informationLinks.map(({ label, href }) => (
+                    <Button key={href} variant="ghost" onClick={() => navigate(href)}>{label}</Button>
+                  ))}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -407,18 +388,11 @@ const Settings = () => {
               <AlertTriangle className="h-5 w-5" />
               Delete Account Permanently
             </AlertDialogTitle>
-            <AlertDialogDescription className="space-y-4">
+            <AlertDialogDescription asChild>
+              <div className="space-y-4 text-sm text-muted-foreground">
               <p>
-                This action <strong>cannot be undone</strong>. This will permanently delete your 
-                account and remove all associated data including:
+                This action <strong>cannot be undone</strong>. It requests deletion of your account and linked records. If you see an error, contact support before retrying.
               </p>
-              <ul className="list-disc list-inside space-y-1 text-sm">
-                <li>Your profile and personal information</li>
-                <li>All projects and repositories</li>
-                <li>Collaboration rooms you created</li>
-                <li>Messages and chat history</li>
-                <li>Social connections and follows</li>
-              </ul>
               <div className="pt-2">
                 <Label htmlFor="deleteConfirm" className="text-foreground">
                   Type <strong>DELETE</strong> to confirm:
@@ -431,6 +405,7 @@ const Settings = () => {
                   className="mt-2"
                   autoComplete="off"
                 />
+              </div>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

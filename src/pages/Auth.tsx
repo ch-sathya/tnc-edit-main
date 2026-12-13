@@ -1,3 +1,4 @@
+import { acceptsPassword, passwordHint, passwordRules } from '@/lib/passwordPolicy';
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -16,14 +17,11 @@ type AuthMode = 'login' | 'signup' | 'forgot-password';
 // Validation schemas
 const emailSchema = z.string().email('Please enter a valid email address');
 
-const passwordSchema = z.string()
-  .min(8, 'Password must be at least 8 characters')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number');
-
 export default function Auth() {
-  const [mode, setMode] = useState<AuthMode>('login');
+  const location = useLocation();
+  const [mode, setMode] = useState<AuthMode>(() =>
+    new URLSearchParams(location.search).get('mode') === 'signup' ? 'signup' : 'login'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,10 +29,9 @@ export default function Auth() {
   const [showPassword, setShowPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
+
   const { toast } = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
   const { user, loading: authLoading } = useAuth();
   const returnTo = safeRedirectPath(new URLSearchParams(location.search).get('redirect'));
 
@@ -79,25 +76,11 @@ export default function Auth() {
   useEffect(() => {
     if (email) {
       const result = emailSchema.safeParse(email);
-      setEmailError(result.success ? null : result.error.errors[0].message);
+      setEmailError(result.success ? null : result.error.issues[0].message);
     } else {
       setEmailError(null);
     }
   }, [email]);
-
-  // Validate password on change (only in signup mode)
-  useEffect(() => {
-    if (mode === 'signup' && password) {
-      const errors: string[] = [];
-      if (password.length < 8) errors.push('At least 8 characters');
-      if (!/[a-z]/.test(password)) errors.push('One lowercase letter');
-      if (!/[A-Z]/.test(password)) errors.push('One uppercase letter');
-      if (!/[0-9]/.test(password)) errors.push('One number');
-      setPasswordErrors(errors);
-    } else {
-      setPasswordErrors([]);
-    }
-  }, [password, mode]);
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +90,7 @@ export default function Auth() {
     if (!emailResult.success) {
       toast({
         title: "Invalid Email",
-        description: emailResult.error.errors[0].message,
+        description: emailResult.error.issues[0].message,
         variant: "destructive",
       });
       return;
@@ -128,10 +111,10 @@ export default function Auth() {
         title: "Check your email",
         description: "We've sent you a password reset link.",
       });
-    } catch (error: any) {
+    } catch {
       toast({
         title: "Error",
-        description: error.message,
+        description: "Could not send the reset email. Please try again later.",
         variant: "destructive",
       });
     } finally {
@@ -147,7 +130,7 @@ export default function Auth() {
     if (!emailResult.success) {
       toast({
         title: "Invalid Email",
-        description: emailResult.error.errors[0].message,
+        description: emailResult.error.issues[0].message,
         variant: "destructive",
       });
       return;
@@ -155,11 +138,10 @@ export default function Auth() {
 
     // Validate password for signup
     if (mode === 'signup') {
-      const passwordResult = passwordSchema.safeParse(password);
-      if (!passwordResult.success) {
+      if (!acceptsPassword(password)) {
         toast({
           title: "Weak Password",
-          description: passwordResult.error.errors[0].message,
+          description: passwordHint,
           variant: "destructive",
         });
         return;
@@ -207,10 +189,12 @@ export default function Auth() {
           description: "Please check your email to verify your account.",
         });
       }
-    } catch (error: any) {
+    } catch {
       toast({
         title: "Authentication Error",
-        description: error.message,
+        description: mode === 'login'
+            ? 'Check your email and password, or request a password reset.'
+            : 'Could not create the account. Check the details and try again.',
         variant: "destructive",
       });
     } finally {
@@ -351,6 +335,7 @@ export default function Auth() {
                   variant="ghost"
                   size="sm"
                   className="absolute right-2 top-1/2 -translate-y-1/2 h-auto p-1"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -360,22 +345,9 @@ export default function Auth() {
               {/* Password requirements for signup */}
               {mode === 'signup' && password && (
                 <div className="space-y-1 pt-1">
-                  <PasswordRequirement 
-                    met={password.length >= 8} 
-                    text="At least 8 characters" 
-                  />
-                  <PasswordRequirement 
-                    met={/[a-z]/.test(password)} 
-                    text="One lowercase letter" 
-                  />
-                  <PasswordRequirement 
-                    met={/[A-Z]/.test(password)} 
-                    text="One uppercase letter" 
-                  />
-                  <PasswordRequirement 
-                    met={/[0-9]/.test(password)} 
-                    text="One number" 
-                  />
+                  {passwordRules.map(rule => (
+                    <PasswordRequirement key={rule.text} text={rule.text} met={rule.met(password)} />
+                  ))}
                 </div>
               )}
             </div>
@@ -411,10 +383,16 @@ export default function Auth() {
               </div>
             )}
             
+            {mode === 'signup' && (
+              <p className="text-sm text-muted-foreground">
+                Before creating an account, read the <a href="/terms" className="underline">Terms &amp; Conditions</a>
+                {' '}and <a href="/privacy" className="underline">Privacy Policy</a>.
+              </p>
+            )}
             <Button 
               type="submit" 
               className="w-full" 
-              disabled={loading || !!emailError || (mode === 'signup' && passwordErrors.length > 0)}
+              disabled={loading || !!emailError || (mode === 'signup' && !acceptsPassword(password))}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {mode === 'login' ? 'Sign In' : 'Create Account'}
@@ -426,7 +404,6 @@ export default function Auth() {
               variant="link"
               onClick={() => {
                 setMode(mode === 'login' ? 'signup' : 'login');
-                setPasswordErrors([]);
               }}
               className="text-sm"
             >

@@ -135,8 +135,8 @@ describe('CreateGroupModal', () => {
     const longName = 'a'.repeat(101); // Too long
     const longDescription = 'a'.repeat(501); // Too long
 
-    await user.type(nameInput, longName);
-    await user.type(descriptionInput, longDescription);
+    fireEvent.change(nameInput, { target: { value: longName } });
+    fireEvent.change(descriptionInput, { target: { value: longDescription } });
     await user.click(submitButton);
 
     await waitFor(() => {

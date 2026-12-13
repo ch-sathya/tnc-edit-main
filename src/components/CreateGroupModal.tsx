@@ -103,14 +103,13 @@ const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onOpenChange 
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent 
         className="sm:max-w-[425px] max-h-[90vh] overflow-y-auto"
-        aria-describedby="create-group-description"
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" aria-hidden="true" />
             Create Community Group
           </DialogTitle>
-          <DialogDescription id="create-group-description">
+          <DialogDescription>
             Create a new community group to connect with other developers and start discussions.
           </DialogDescription>
         </DialogHeader>
