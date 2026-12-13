@@ -9,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Eye, EyeOff, ArrowLeft, CheckCircle, XCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { z } from 'zod';
-import { safeRedirectPath } from '@/lib/safeRedirect';
+import { safeRedirectPath, signInPath } from '@/lib/safeRedirect';
 
 type AuthMode = 'login' | 'signup' | 'forgot-password';
 
@@ -191,7 +191,7 @@ export default function Auth() {
           description: "Successfully signed in.",
         });
       } else if (mode === 'signup') {
-        const redirectUrl = `${window.location.origin}/`;
+        const redirectUrl = `${window.location.origin}${signInPath(returnTo)}`;
         const { error } = await supabase.auth.signUp({
           email,
           password,

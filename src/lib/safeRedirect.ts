@@ -15,10 +15,11 @@ export const safeRedirectPath = (
 
   try {
     const url = new URL(destination, INTERNAL_ORIGIN);
+    const route = decodeURIComponent(url.pathname).toLowerCase().replace(/\/+$/, "");
     if (
       url.origin !== INTERNAL_ORIGIN ||
-      url.pathname === '/auth' ||
-      url.pathname === '/setup-username'
+      route === '/auth' ||
+      route === '/setup-username'
     ) {
       return fallback;
     }
@@ -28,3 +29,6 @@ export const safeRedirectPath = (
     return fallback;
   }
 };
+
+export const signInPath = (destination: string) =>
+  '/auth?redirect=' + encodeURIComponent(safeRedirectPath(destination));

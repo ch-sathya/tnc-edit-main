@@ -154,10 +154,7 @@ const Notifications: React.FC = () => {
     );
   }
 
-  if (!user) {
-    navigate('/auth');
-    return null;
-  }
+  if (!user) return null;
 
   const filteredNotifications = filter === 'unread' 
     ? notifications.filter(n => !n.read)

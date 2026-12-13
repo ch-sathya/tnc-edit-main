@@ -1,3 +1,4 @@
+import RequireSession from "./components/RequireSession";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -72,27 +73,29 @@ const AnimatedRoutes = () => {
       >
         <Suspense fallback={<PageLoader />}>
           <Routes location={location}>
+            <Route element={<RequireSession />}>
+              <Route path="/portfolio" element={<Portfolio />} />
+              <Route path="/editor/:projectId" element={<Editor />} />
+              <Route path="/collaborate" element={<Collaborate />} />
+              <Route path="/collaborate/:roomId" element={<CollaborationRoom />} />
+              <Route path="/connections" element={<Connections />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/notifications" element={<Notifications />} />
+            </Route>
             <Route path="/" element={<Index />} />
             <Route path="/home" element={<Home />} />
-            <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/dashboard" element={<Navigate to="/portfolio" replace />} />
             <Route path="/in/:username" element={<UserProfile />} />
             <Route path="/@:username" element={<UserProfile />} />
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:projectId" element={<ProjectDetail />} />
-            <Route path="/editor/:projectId" element={<Editor />} />
-            <Route path="/collaborate" element={<Collaborate />} />
             <Route path="/collaborate/join" element={<JoinRoom />} />
-            <Route path="/collaborate/:roomId" element={<CollaborationRoom />} />
             <Route path="/community" element={<Community />} />
-            <Route path="/connections" element={<Connections />} />
             <Route path="/user/:userId" element={<UserProfile />} />
             <Route path="/news" element={<News />} />
             <Route path="/news/:id" element={<NewsArticle />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/setup-username" element={<UsernameSetup />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/notifications" element={<Notifications />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/pricing" element={<Pricing />} />
             <Route path="/vibe-code" element={<Navigate to="/collaborate" replace />} />

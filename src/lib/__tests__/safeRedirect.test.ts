@@ -15,3 +15,7 @@ describe('safeRedirectPath', () => {
     expect(safeRedirectPath('/setup-username?redirect=/auth')).toBe('/portfolio');
   });
 });
+it.each(['/Auth/', '/SETUP-USERNAME/', '/%61uth', '/auth///?redirect=/settings'])(
+  'prevents a redirect loop through %s',
+  path => expect(safeRedirectPath(path)).toBe('/portfolio'),
+);

@@ -4,7 +4,7 @@ The branch prepares an independent Vite deployment. Keep production on its curre
 
 ## Set up staging
 
-1. Use Node 22.12+ and npm. Run `npm ci`, `npm run test:run`, `npm run build` and `npm run preview`. The app uses one npm lockfile. Run `npm run lint` separately to track outstanding TypeScript and React lint findings.
+1. Use Node 22.12+ and npm. Run `npm ci`, `npm run test:run`, `npm run test:project-files`, `npm run build` and `npm run preview`. The app uses one npm lockfile. Run `npm run lint` separately to track outstanding TypeScript and React lint findings.
 2. Override the repository's existing public values with **staging** values in an ignored local environment file or the host's environment settings. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_SITE_URL` (the full HTTPS origin without a path). Never put service-role credentials in a Vite variable. Build separately for each domain. Without a site URL, share links use the browser origin and social images are relative.
 3. Start from a staging copy of the existing Supabase schema with synthetic accounts and no customer data. Check migration history and take a backup. Apply only the new migration `supabase/migrations/20261213150000_project_files.sql` to staging. Verify existing personal projects for any legacy file mappings before launch. This migration leaves collaboration files in place and creates no copies. The new personal editor requires this table.
 4. Deploy the revised `execute-code` function to staging. Check existing `delete-account`, `fetch-news` and `ai-chat` function configuration. AI chat still uses its existing server-side gateway. Check usage limits before enabling it for a larger audience. Keep any provider keys in Supabase secrets. Configure the Supabase site URL, email confirmation and reset-password redirect allowlist for that environment. Test email delivery with test inboxes.
@@ -39,3 +39,9 @@ If a release breaks a core journey, pause invitations, preserve affected files a
 > I'm inviting a small group to try The Night Club, a collaborative coding space for developers. Bring a friend, open a room and build a short JavaScript or TypeScript snippet together. Try switching files and sharing your portfolio. Please use sample code and tell me where you got stuck, which device you used and what you expected to happen. Join at [verified beta link].
 
 For a short demo, show two browser windows editing one snippet, run the code, then show a public portfolio link. Share the demo with a developer club first. Adapt it for LinkedIn and developer communities after the pilot.
+
+## Route and database verification
+
+The sign-in page accepts an internal destination in the redirect query parameter. Allow the beta origin's /auth route including return queries in the Supabase redirect settings and verify this with a real confirmation email before release. For signed-out sessions, check /portfolio, /settings, /connections, /notifications, /collaborate, a room and an editor. Each should land on sign-in and resume at the original path after authentication. Keep /collaborate/join public so a visitor can enter a code before signing in.
+
+Run `npm run test:project-files` to apply the migration to a disposable PostgreSQL instance in memory. It creates synthetic anonymous and authenticated roles and a minimal projects table. The check verifies file privacy between two owners, path uniqueness and deletion behavior. It cannot certify deployed grants or existing production data.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import { safeRedirectPath } from '@/lib/safeRedirect';
+import { safeRedirectPath, signInPath } from '@/lib/safeRedirect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,9 +25,9 @@ export default function UsernameSetup() {
 
   useEffect(() => {
     if (!authLoading && !user) {
-      navigate('/auth', { replace: true });
+      navigate(signInPath(returnTo), { replace: true });
     }
-  }, [authLoading, user, navigate]);
+  }, [authLoading, user, navigate, returnTo]);
 
   useEffect(() => {
     let cancelled = false;

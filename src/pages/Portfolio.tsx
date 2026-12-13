@@ -89,11 +89,6 @@ const Portfolio = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      navigate('/auth');
-    }
-  }, [user, authLoading, navigate]);
   
   // Data states
   const [projects, setProjects] = useState<Project[]>([]);
@@ -307,26 +302,7 @@ const Portfolio = () => {
     );
   }
 
-  if (!user) {
-    return (
-      <>
-        <Navigation />
-        <div className="min-h-screen bg-transparent">
-          <div className="container mx-auto py-8 px-4 max-w-7xl">
-            <Card>
-              <CardHeader>
-                <CardTitle>Sign in Required</CardTitle>
-                <CardDescription>Please sign in to view your portfolio</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button onClick={() => navigate('/auth')}>Go to Sign In</Button>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </>
-    );
-  }
+  if (!user) return null;
 
   const quickActions = [
     { label: 'Start Workspace', icon: Code, onClick: () => navigate('/collaborate'), primary: true },

@@ -1,3 +1,4 @@
+import NotFound from './NotFound';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -110,18 +111,7 @@ const UserProfile = () => {
     navigate(`/in/${encodeURIComponent(routeUsername)}/`, { replace: true });
   }, [navigate, routeUsername]);
 
-  if (invalidHandle) {
-    // Render the same shell the * route would; keep it minimal to avoid a flash
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold">404</h1>
-          <p className="text-muted-foreground">Page not found</p>
-          <Button variant="outline" onClick={() => navigate('/')}>Return home</Button>
-        </div>
-      </div>
-    );
-  }
+  if (invalidHandle) return <NotFound />;
 
   const requireAuth = () => {
     const next = window.location.pathname + window.location.search;
