@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { seedDocument } from '@/lib/seedDocument';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import { MonacoBinding } from 'y-monaco';
@@ -52,7 +53,8 @@ export const useYjsCollaboration = ({
 
   const docRef = useRef<Y.Doc | null>(null);
   const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestTextRef = useRef<string>(initialContent);
+  const saveRef = useRef<() => Promise<boolean>>();
+  const save = useCallback(() => saveRef.current?.() ?? Promise.resolve(false), []);
 
   useEffect(() => {
     if (!roomId || !fileId || !editor || !userId) return;
@@ -60,6 +62,11 @@ export const useYjsCollaboration = ({
     if (!model) return;
 
     let disposed = false;
+    let dirty = false;
+    let revision = 0;
+    let ready = false;
+    setHasUnsyncedChanges(false);
+    setStatus('connecting');
     const doc = new Y.Doc();
     docRef.current = doc;
     const yText = doc.getText('monaco');
@@ -75,14 +82,18 @@ export const useYjsCollaboration = ({
     });
 
     const send = (event: string, payload: Record<string, unknown>) => {
-      channel.send({ type: 'broadcast', event, payload }).catch(() => {
-        setStatus('offline');
+      channel.send({ type: 'broadcast', event, payload }).then(result => {
+        if (!disposed && result !== 'ok') setStatus('offline');
+      }).catch(() => {
+        if (!disposed) setStatus('offline');
       });
     };
 
     // ── Document replication ───────────────────────────────
     const onDocUpdate = (update: Uint8Array, origin: unknown) => {
-      if (origin !== 'remote') {
+      if (origin !== 'remote' && origin !== 'seed' && canEdit) {
+        dirty = true;
+        revision++;
         send('doc-update', { update: toBase64(update) });
         setHasUnsyncedChanges(true);
         schedulePersist();
@@ -113,22 +124,37 @@ export const useYjsCollaboration = ({
     awareness.on('update', onAwarenessUpdate);
 
     // ── Persistence (debounced snapshot for recovery) ──────
-    const persistNow = async () => {
+    let pending = Promise.resolve(true);
+    const persistNow = () => {
+      if (!canEdit || !ready) return Promise.resolve(false);
+      if (persistTimer.current) clearTimeout(persistTimer.current);
       const content = yText.toString();
-      latestTextRef.current = content;
-      setStatus('saving');
-      const { error } = await supabase
-        .from('collaboration_files')
-        .update({ content, updated_at: new Date().toISOString() })
-        .eq('id', fileId);
-      if (disposed) return;
-      if (error) {
-        setStatus('error');
-        return;
-      }
-      setHasUnsyncedChanges(false);
-      setStatus('saved');
+      const snapshot = revision;
+      if (!disposed) setStatus('saving');
+      pending = pending.then(async () => {
+        const { error } = await supabase.from('collaboration_files')
+          .update({ content, updated_at: new Date().toISOString() })
+          .eq('id', fileId).eq('room_id', roomId).select('id').single();
+        if (error) throw error;
+        if (!disposed && snapshot === revision) {
+          dirty = false;
+          setHasUnsyncedChanges(false);
+          setStatus('saved');
+        }
+        return true;
+      }).catch(() => {
+        if (!disposed) setStatus('error');
+        return false;
+      });
+      return pending;
     };
+    saveRef.current = persistNow;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
 
     function schedulePersist() {
       if (!canEdit) return;
@@ -139,7 +165,10 @@ export const useYjsCollaboration = ({
     }
 
     // ── Channel wiring ─────────────────────────────────────
-    let receivedPeerState = false;
+    const enableEditing = () => {
+      ready = true;
+      editor.updateOptions({ readOnly: !canEdit });
+    };
 
     channel
       .on('broadcast', { event: 'doc-update' }, ({ payload }) => {
@@ -153,6 +182,7 @@ export const useYjsCollaboration = ({
         applyAwarenessUpdate(awareness, fromBase64(raw), 'remote');
       })
       .on('broadcast', { event: 'sync-request' }, ({ payload }) => {
+        if (!ready) return;
         const raw = (payload as { stateVector?: string }).stateVector;
         if (!raw) return;
         const diff = Y.encodeStateAsUpdate(doc, fromBase64(raw));
@@ -161,8 +191,8 @@ export const useYjsCollaboration = ({
       .on('broadcast', { event: 'sync-response' }, ({ payload }) => {
         const raw = (payload as { update?: string }).update;
         if (!raw) return;
-        receivedPeerState = true;
         Y.applyUpdate(doc, fromBase64(raw), 'remote');
+        enableEditing();
         setStatus('synced');
       })
       .subscribe((state) => {
@@ -182,25 +212,24 @@ export const useYjsCollaboration = ({
     // Seed the document from the stored snapshot only when nobody else has state.
     const seedTimer = setTimeout(() => {
       if (disposed) return;
-      if (!receivedPeerState && yText.length === 0 && initialContent.length > 0) {
-        yText.insert(0, initialContent);
+      if (ready) return;
+      if (yText.length === 0 && initialContent.length > 0) {
+        seedDocument(doc, initialContent);
       }
+      enableEditing();
     }, SEED_GRACE_MS);
 
     const binding = new MonacoBinding(yText, model, new Set([editor]), awareness);
-    editor.updateOptions({ readOnly: !canEdit });
+    editor.updateOptions({ readOnly: true });
 
     return () => {
       disposed = true;
       clearTimeout(seedTimer);
       if (persistTimer.current) clearTimeout(persistTimer.current);
-      // Flush any pending edits before tearing the session down.
-      if (canEdit && yText.toString() !== latestTextRef.current) {
-        void supabase
-          .from('collaboration_files')
-          .update({ content: yText.toString(), updated_at: new Date().toISOString() })
-          .eq('id', fileId);
-      }
+      window.removeEventListener('beforeunload', warn);
+      saveRef.current = undefined;
+      // Never write an uninitialized model during a fast file switch.
+      if (dirty) void persistNow();
       awareness.off('update', onAwarenessUpdate);
       doc.off('update', onDocUpdate);
       removeAwarenessStates(awareness, [doc.clientID], 'unmount');
@@ -215,5 +244,5 @@ export const useYjsCollaboration = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, fileId, editor, userId, userName, canEdit]);
 
-  return { status, peers, hasUnsyncedChanges };
+  return { status, peers, hasUnsyncedChanges, save };
 };

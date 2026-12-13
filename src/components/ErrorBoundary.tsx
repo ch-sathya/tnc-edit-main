@@ -54,6 +54,10 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   handleRetry = () => {
+    if (this.state.error?.message.includes("dynamically imported module")) {
+      window.location.reload();
+      return;
+    }
     // Reset error state to retry rendering
     this.setState({ hasError: false, error: null, errorInfo: null });
     toast.info('Retrying...');

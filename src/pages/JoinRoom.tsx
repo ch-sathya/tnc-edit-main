@@ -33,10 +33,10 @@ export default function JoinRoom() {
   // Validate invite code when provided
   useEffect(() => {
     const code = searchParams.get('code');
-    if (code && code.length === 8 && /^\d{8}$/.test(code)) {
+    if (user?.id && code && code.length === 8 && /^\d{8}$/.test(code)) {
       validateInviteCode(code);
     }
-  }, [searchParams]);
+  }, [searchParams, user?.id]);
 
   const validateInviteCode = async (code: string) => {
     if (!code || code.length !== 8 || !/^\d{8}$/.test(code)) return;
@@ -98,7 +98,8 @@ export default function JoinRoom() {
         description: "Please sign in to join a room.",
         variant: "destructive"
       });
-      navigate('/auth');
+      const target = "/collaborate/join" + (/^\d{8}$/.test(inviteCode) ? "?code=" + inviteCode : "");
+      navigate("/auth?redirect=" + encodeURIComponent(target));
       return;
     }
 
@@ -186,6 +187,7 @@ export default function JoinRoom() {
               <Label htmlFor="code">Invite Code</Label>
               <Input
                 id="code"
+                disabled={validating || loading}
                 value={inviteCode}
                 onChange={(e) => {
                   // Only allow numeric input
@@ -244,7 +246,7 @@ export default function JoinRoom() {
               ) : roomInfo ? (
                 'Join Room'
               ) : (
-                'Validate & Join'
+                user ? 'Check invitation' : 'Sign in to join'
               )}
             </Button>
 

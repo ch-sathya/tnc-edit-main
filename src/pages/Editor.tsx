@@ -1,3 +1,4 @@
+import { fileSaves } from '@/lib/fileSaves';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,9 +32,16 @@ interface Project {
 }
 
 const Editor = () => {
+  const { projectId } = useParams();
+  const { user, loading } = useAuth();
+  if (loading) return <div role="status">Loading editor…</div>;
+  return <ProjectEditor key={projectId + ':' + user?.id} userId={user?.id} />;
+};
+
+const ProjectEditor = ({ userId }: { userId?: string }) => {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
-  const { user, loading: authLoading } = useAuth();
+
   const { toast } = useToast();
   
   // Project state
@@ -53,13 +61,24 @@ const Editor = () => {
   const [sidebarWidth, setSidebarWidth] = useState(250);
   const [isExecuting, setIsExecuting] = useState(false);
   
-  // Auto-save ref
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [saves] = useState(() => fileSaves());
+  const savingCount = useRef(0);
+  useEffect(() => () => saves.flush(), [saves]);
+  useEffect(() => {
+    if (!files.some(file => file.isModified)) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      saves.flush();
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [files, saves]);
 
   // Fetch project and files
   useEffect(() => {
     const fetchProject = async () => {
-      if (!projectId || !user) return;
+      if (!projectId || !userId) return;
       
       try {
         // Fetch project details
@@ -71,7 +90,7 @@ const Editor = () => {
 
         if (projectError) throw projectError;
         
-        if (projectData.user_id !== user.id) {
+        if (projectData.user_id !== userId) {
           toast({
             title: 'Access Denied',
             description: 'You do not have permission to edit this project',
@@ -81,17 +100,16 @@ const Editor = () => {
           return;
         }
         
-        setProject(projectData);
 
-        // Fetch project files from collaboration_files table
+
+        // Fetch project files from project_files table
         const { data: filesData, error: filesError } = await supabase
-          .from('collaboration_files')
+          .from('project_files')
           .select('*')
-          .eq('room_id', projectId);
+          .eq('project_id', projectId);
 
-        if (filesError && filesError.code !== 'PGRST116') {
-          console.error('Error fetching files:', filesError);
-        }
+        if (filesError) throw filesError;
+        setProject(projectData);
 
         if (filesData && filesData.length > 0) {
           const mappedFiles: ProjectFile[] = filesData.map(f => ({
@@ -102,10 +120,12 @@ const Editor = () => {
             language: f.language || 'javascript'
           }));
           setFiles(mappedFiles);
+          setOpenFiles([mappedFiles[0]]);
+          setActiveFile(mappedFiles[0]);
         } else {
           // Create default file for new project
           const defaultFile: ProjectFile = {
-            id: 'temp-' + Date.now(),
+            id: crypto.randomUUID(),
             name: 'index.js',
             path: '/index.js',
             content: '// Welcome to your new project!\n\nconsole.log("Hello, World!");\n',
@@ -128,74 +148,36 @@ const Editor = () => {
       }
     };
 
-    if (user && projectId) {
+    if (userId && projectId) {
       fetchProject();
     }
-  }, [projectId, user, navigate, toast]);
+  }, [projectId, userId, navigate, toast]);
 
-  // Auto-save functionality
-  const saveFile = useCallback(async (file: ProjectFile) => {
-    if (!projectId || !user) return;
-    
+  const persist = useCallback(async (file: ProjectFile) => {
+    if (!projectId || !userId) return;
+    savingCount.current++;
     setSaving(true);
     try {
-      if (file.isNew || file.id.startsWith('temp-')) {
-        // Create new file
-        const { data, error } = await supabase
-          .from('collaboration_files')
-          .insert({
-            room_id: projectId,
-            name: file.name,
-            path: file.path,
-            content: file.content,
-            language: file.language,
-            created_by: user.id
-          })
-          .select()
-          .single();
-
-        if (error) throw error;
-
-        // Update file with real ID
-        setFiles(prev => prev.map(f => 
-          f.id === file.id ? { ...f, id: data.id, isNew: false, isModified: false } : f
-        ));
-        setOpenFiles(prev => prev.map(f => 
-          f.id === file.id ? { ...f, id: data.id, isNew: false, isModified: false } : f
-        ));
-        if (activeFile?.id === file.id) {
-          setActiveFile(prev => prev ? { ...prev, id: data.id, isNew: false, isModified: false } : null);
-        }
-      } else {
-        // Update existing file
-        const { error } = await supabase
-          .from('collaboration_files')
-          .update({
-            content: file.content,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', file.id);
-
-        if (error) throw error;
-
-        // Mark as saved
-        setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isModified: false } : f));
-        setOpenFiles(prev => prev.map(f => f.id === file.id ? { ...f, isModified: false } : f));
-        if (activeFile?.id === file.id) {
-          setActiveFile(prev => prev ? { ...prev, isModified: false } : null);
-        }
-      }
-    } catch (error) {
-      console.error('Error saving file:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to save file',
-        variant: 'destructive'
-      });
+      const { error } = await supabase.from('project_files').upsert({
+        id: file.id, project_id: projectId, name: file.name, path: file.path,
+        content: file.content, language: file.language, updated_at: new Date().toISOString(),
+      }).select('id').single();
+      if (error) throw error;
+      const mark = (current: ProjectFile) => current.id === file.id
+        ? { ...current, isNew: false, isModified: current.content !== file.content || current.path !== file.path }
+        : current;
+      setFiles(prev => prev.map(mark));
+      setOpenFiles(prev => prev.map(mark));
+      setActiveFile(prev => prev && mark(prev));
+    } catch {
+      toast({ title: 'Save failed', description: 'Could not save ' + file.path + '. Retry before leaving.', variant: 'destructive' });
     } finally {
-      setSaving(false);
+      setSaving(--savingCount.current > 0);
     }
-  }, [projectId, user, activeFile, toast]);
+  }, [projectId, userId, toast]);
+
+  const saveFile = useCallback((file: ProjectFile) =>
+    saves.write(file.id, () => persist(file)), [saves, persist]);
 
   // Handle file content change with auto-save
   const handleContentChange = useCallback((content: string) => {
@@ -207,14 +189,8 @@ const Editor = () => {
     setOpenFiles(prev => prev.map(f => f.id === activeFile.id ? updatedFile : f));
     setFiles(prev => prev.map(f => f.id === activeFile.id ? updatedFile : f));
 
-    // Auto-save after 2 seconds of inactivity
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      saveFile(updatedFile);
-    }, 2000);
-  }, [activeFile, saveFile]);
+    saves.schedule(updatedFile.id, () => persist(updatedFile));
+  }, [activeFile, saves, persist]);
 
   // File operations
   const handleOpenFile = useCallback((file: ProjectFile) => {
@@ -241,8 +217,8 @@ const Editor = () => {
     const languageMap: Record<string, string> = {
       'js': 'javascript',
       'ts': 'typescript',
-      'jsx': 'javascript',
-      'tsx': 'typescript',
+      'jsx': 'jsx',
+      'tsx': 'tsx',
       'html': 'html',
       'css': 'css',
       'json': 'json',
@@ -251,18 +227,19 @@ const Editor = () => {
     };
     
     const newFile: ProjectFile = {
-      id: 'temp-' + Date.now(),
+      id: crypto.randomUUID(),
       name,
       path: path === '/' ? `/${name}` : `${path}/${name}`,
       content: '',
       language: languageMap[extension] || 'plaintext',
-      isNew: true
+      isNew: true, isModified: true
     };
 
     setFiles(prev => [...prev, newFile]);
     setOpenFiles(prev => [...prev, newFile]);
     setActiveFile(newFile);
-  }, []);
+    void saveFile(newFile);
+  }, [saveFile]);
 
   const requestDeleteFile = useCallback((fileId: string) => {
     const file = files.find(f => f.id === fileId);
@@ -276,15 +253,20 @@ const Editor = () => {
 
 
     try {
-      if (!file.isNew && !fileId.startsWith('temp-')) {
+      if (saves.busy(fileId)) {
+        toast({ title: 'Wait for the save to finish, then retry.' });
+        return;
+      }
+      if (!file.isNew) {
         const { error } = await supabase
-          .from('collaboration_files')
+          .from('project_files')
           .delete()
-          .eq('id', fileId);
+          .eq('id', fileId).select('id').single();
 
         if (error) throw error;
       }
 
+      saves.cancel(fileId);
       setFiles(prev => prev.filter(f => f.id !== fileId));
       handleCloseFile(fileId);
       
@@ -297,39 +279,20 @@ const Editor = () => {
         variant: 'destructive'
       });
     }
-  }, [files, handleCloseFile, toast]);
+  }, [files, handleCloseFile, toast, saves]);
 
   const handleRenameFile = useCallback(async (fileId: string, newName: string) => {
     const file = files.find(f => f.id === fileId);
     if (!file) return;
 
-    const newPath = file.path.replace(file.name, newName);
-    
-    try {
-      if (!file.isNew && !fileId.startsWith('temp-')) {
-        const { error } = await supabase
-          .from('collaboration_files')
-          .update({ name: newName, path: newPath })
-          .eq('id', fileId);
-
-        if (error) throw error;
-      }
-
-      const updatedFile = { ...file, name: newName, path: newPath };
-      setFiles(prev => prev.map(f => f.id === fileId ? updatedFile : f));
-      setOpenFiles(prev => prev.map(f => f.id === fileId ? updatedFile : f));
-      if (activeFile?.id === fileId) {
-        setActiveFile(updatedFile);
-      }
-    } catch (error) {
-      console.error('Error renaming file:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to rename file',
-        variant: 'destructive'
-      });
-    }
-  }, [files, activeFile, toast]);
+    const path = file.path.slice(0, file.path.lastIndexOf('/') + 1) + newName;
+    const renamed = { ...file, name: newName, path, isModified: true };
+    const replace = (f: ProjectFile) => f.id === fileId ? renamed : f;
+    setFiles(prev => prev.map(replace));
+    setOpenFiles(prev => prev.map(replace));
+    setActiveFile(prev => prev && replace(prev));
+    await saveFile(renamed);
+  }, [files, saveFile]);
 
   // Run code execution
   const runCode = useCallback(async () => {
@@ -374,7 +337,6 @@ const Editor = () => {
 
   // Terminal command handler
   const handleTerminalCommand = useCallback(async (command: string) => {
-    const cmd = command.trim().toLowerCase();
     const parts = command.trim().split(' ');
     let output: string[] = [];
 
@@ -385,11 +347,9 @@ const Editor = () => {
           '  help     - Show this help message',
           '  clear    - Clear terminal',
           '  files    - List all files',
-          '  run      - Run the active file',
-          '  run <filename> - Run a specific file',
-          '  save     - Save all files',
+          '  run      - Run a JavaScript or TypeScript snippet',
+          '  save     - Save the active file',
           '  node <code> - Execute JavaScript directly',
-          '  python <code> - Execute Python directly'
         ];
         break;
       case 'clear':
@@ -410,7 +370,7 @@ const Editor = () => {
           output = ['> No file to save'];
         }
         break;
-      case 'node':
+      case 'node': {
         const jsCode = parts.slice(1).join(' ');
         if (jsCode) {
           setTerminalOutput(prev => [...prev, `$ ${command}`]);
@@ -420,16 +380,7 @@ const Editor = () => {
         }
         output = ['> Usage: node <code>'];
         break;
-      case 'python':
-        const pyCode = parts.slice(1).join(' ');
-        if (pyCode) {
-          setTerminalOutput(prev => [...prev, `$ ${command}`]);
-          const result = await executeCode(pyCode, 'python');
-          setTerminalOutput(prev => [...prev, result.success ? result.output : `Error: ${result.error}`]);
-          return;
-        }
-        output = ['> Usage: python <code>'];
-        break;
+      }
       default:
         output = [`> Unknown command: ${parts[0]}. Type "help" for available commands.`];
     }
@@ -456,7 +407,7 @@ const Editor = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeFile, saveFile]);
 
-  if (authLoading || loading) {
+  if (userId && loading) {
     return (
       <div className="h-screen flex items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -464,7 +415,7 @@ const Editor = () => {
     );
   }
 
-  if (!user) {
+  if (!userId) {
     return (
       <div className="h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -474,6 +425,11 @@ const Editor = () => {
       </div>
     );
   }
+
+  if (!project) return <main className="p-10 text-center">
+    <p role="alert">Could not open your project files.</p>
+    <Button onClick={() => navigate('/projects')}>Back to projects</Button>
+  </main>;
 
   return (
     <div className="h-screen flex flex-col bg-background overflow-hidden">

@@ -74,7 +74,7 @@ interface Room {
 
 // ─── Constants ─────────────────────────────────────────
 const languageMap: Record<string, string> = {
-  js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
+  js: 'javascript', jsx: 'jsx', ts: 'typescript', tsx: 'tsx',
   py: 'python', html: 'html', css: 'css', scss: 'scss', json: 'json',
   md: 'markdown', sql: 'sql', yaml: 'yaml', yml: 'yaml', xml: 'xml',
   go: 'go', rs: 'rust', java: 'java', cpp: 'cpp', c: 'c',
@@ -180,7 +180,7 @@ const CollaborationRoom = () => {
   const userName = user?.user_metadata?.display_name || user?.email?.split('@')[0] || 'Anonymous';
 
   // Conflict-free collaborative editing + live cursors for the active file
-  const { status: syncStatus, peers: collaborators } = useYjsCollaboration({
+  const { status: syncStatus, peers: collaborators, save: saveSnapshot, hasUnsyncedChanges } = useYjsCollaboration({
     roomId,
     fileId: activeFile?.id,
     initialContent: activeFile?.content ?? '',
@@ -536,27 +536,23 @@ const CollaborationRoom = () => {
   const handleSaveFile = useCallback(async () => {
     if (!activeFile || !roomId) return;
     setIsSaving(true);
-    const savedContent = editorRef.current?.getValue() ?? activeFile.content;
     try {
-      const { data, error } = await supabase.from('collaboration_files')
-        .update({ content: savedContent, updated_at: new Date().toISOString() })
-        .eq('id', activeFile.id)
-        .select('id')
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error('The file was not saved. Check room access and try again.');
-
-      const clear = (f: RoomFile) => f.id === activeFile.id ? { ...f, content: savedContent, isDirty: false } : f;
-      setFiles(prev => prev.map(clear));
-      setOpenFiles(prev => prev.map(clear));
-      setActiveFile(prev => prev?.id === activeFile.id ? { ...prev, content: savedContent, isDirty: false } : prev);
+      if (!await saveSnapshot()) throw new Error('No file saved');
       toast({ title: "Saved", description: `${activeFile.name} saved` });
     } catch (error) {
       console.error('Failed to save collaboration file:', error);
       toast({ title: "Error", description: "Save failed. Your local changes are still available to retry.", variant: "destructive" });
     }
     finally { setIsSaving(false); }
-  }, [activeFile, roomId, toast]);
+  }, [activeFile, roomId, toast, saveSnapshot]);
+
+  useEffect(() => {
+    if (syncStatus !== 'saved' || hasUnsyncedChanges || !activeFile?.isDirty) return;
+    const clear = (file: RoomFile) => file.id === activeFile.id ? { ...file, isDirty: false } : file;
+    setFiles(prev => prev.map(clear));
+    setOpenFiles(prev => prev.map(clear));
+    setActiveFile(prev => prev && clear(prev));
+  }, [activeFile, syncStatus, hasUnsyncedChanges]);
 
   const handleCreateFile = useCallback(async () => {
     if (!newFileName.trim() || !roomId || !user) return;

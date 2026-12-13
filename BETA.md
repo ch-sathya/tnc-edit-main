@@ -1,0 +1,41 @@
+# The Night Club beta release
+
+The branch prepares an independent Vite deployment. Keep production on its current revision until staging passes. No paid plan, hosted runtime or external monitoring account is required to build.
+
+## Set up staging
+
+1. Use Node 22.12+ and npm. Run `npm ci`, `npm run test:run`, `npm run build` and `npm run preview`. The app uses one npm lockfile. Run `npm run lint` separately to track outstanding TypeScript and React lint findings.
+2. Override the repository's existing public values with **staging** values in an ignored local environment file or the host's environment settings. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_SITE_URL` (the full HTTPS origin without a path). Never put service-role credentials in a Vite variable. Build separately for each domain. Without a site URL, share links use the browser origin and social images are relative.
+3. Start from a staging copy of the existing Supabase schema with synthetic accounts and no customer data. Check migration history and take a backup. Apply only the new migration `supabase/migrations/20261213150000_project_files.sql` to staging. Verify existing personal projects for any legacy file mappings before launch. This migration leaves collaboration files in place and creates no copies. The new personal editor requires this table.
+4. Deploy the revised `execute-code` function to staging. Check existing `delete-account`, `fetch-news` and `ai-chat` function configuration. AI chat still uses its existing server-side gateway. Check usage limits before enabling it for a larger audience. Keep any provider keys in Supabase secrets. Configure the Supabase site URL, email confirmation and reset-password redirect allowlist for that environment. Test email delivery with test inboxes.
+5. For a Vercel preview, use the repository root, build command `npm run build`, output `dist` and the committed rewrites. Keep the preview private. Directly refresh /auth, /projects, /collaborate/join and a public profile. Check the initial HTML, browser tab, social card and loaded page in a signed-out private window. The existing hosted badge remains under the current host's control. Switch public traffic only after approval.
+
+## Release checks
+
+Use two separate browser profiles and a third signed-out session. Record the revision, browser, device and outcome for every check. Keep test accounts and invite codes out of logs.
+
+| Area | Pass condition |
+| --- | --- |
+| Account | Sign up, confirm, claim a unique username, sign out, reset a password and sign in again. An invitation opened before sign-in returns to the same room preview. |
+| Portfolio | Publish a profile and open its share link signed out. Update an avatar and GitHub link. Confirm unpublished information stays private. Repository import remains planned. |
+| Projects | Create a project and two files. Type in both within two seconds, reload and compare the contents. Rename and delete a file. Confirm another account cannot read or modify project files. Test failed saves and retry. |
+| Execution | Run JavaScript and TypeScript snippets, including syntax errors, input and a timeout. Python, compiled languages, SQL and shell have no live runtime. HTML, CSS, Markdown and JSON provide inspection or validation. |
+| Rooms | Check invalid, expired, exhausted and valid invitations. Type concurrently, switch tabs rapidly, disconnect one browser, reconnect and compare both editors with a fresh session. Check removal and read-only access. Confirm room membership controls both persisted files and realtime delivery before testing private code. |
+| Social | Create, join and leave groups. Verify owner transfer, posts, messaging, connection requests and notifications across accounts. Test shared snippets and broken links. |
+| Operations | Check news refresh, free beta page, legal copy, support contact, data export and deletion of a disposable account. Verify backups, rate limits and error alerts. Test mobile Safari and Android Chrome with the keyboard open. |
+
+Stop rollout for lost edits, inconsistent room contents, unauthorized access, broken redirects or unrecoverable sign-in failures. Automated unit tests do not certify deployed services.
+
+## Launch and rollback
+
+After release approval, back up production and apply the tested migration before promoting the client and function. Point the custom domain to the approved deployment, verify TLS, configure auth redirects, rebuild with the public site URL and check the domain from a separate device. Update public profile links. Disable the old host badge through its publishing controls where available or retire that URL after migration.
+
+Start with 10–20 invited developers using non-sensitive examples. Review function errors, save failures, authentication delivery and realtime disconnects daily. Set up host alerts and error reporting before widening access. Exclude code, access tokens, invitation links and message bodies from telemetry. Track sign-up completion, first saved project, first two-person session and return visits with consent. Expand only after resolving critical issues.
+
+If a release breaks a core journey, pause invitations, preserve affected files and restore the last working frontend and function versions. Keep the additive project_files table and its data. Avoid dropping it during rollback. Confirm affected users can recover work before reopening.
+
+## Invitation draft
+
+> I'm inviting a small group to try The Night Club, a collaborative coding space for developers. Bring a friend, open a room and build a short JavaScript or TypeScript snippet together. Try switching files and sharing your portfolio. Please use sample code and tell me where you got stuck, which device you used and what you expected to happen. Join at [verified beta link].
+
+For a short demo, show two browser windows editing one snippet, run the code, then show a public portfolio link. Share the demo with a developer club first. Adapt it for LinkedIn and developer communities after the pilot.

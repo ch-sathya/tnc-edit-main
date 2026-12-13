@@ -166,7 +166,6 @@ const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onOpenChange 
                 onClick={() => handleOpenChange(false)}
                 disabled={isLoading}
                 className="min-h-[44px] w-full sm:w-auto"
-                aria-label="Cancel group creation"
               >
                 Cancel
               </Button>
@@ -174,7 +173,6 @@ const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onOpenChange 
                 type="submit" 
                 disabled={isLoading}
                 className="min-h-[44px] w-full sm:w-auto"
-                aria-label={isLoading ? "Creating group..." : "Create community group"}
               >
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                 {isLoading ? 'Creating...' : 'Create Group'}

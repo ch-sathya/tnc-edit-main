@@ -882,6 +882,12 @@ export type Database = {
         }
         Relationships: []
       }
+      project_files: {
+        Row: { id: string; project_id: string; name: string; path: string; language: string; content: string; updated_at: string }
+        Insert: { id?: string; project_id: string; name: string; path: string; language: string; content?: string; updated_at?: string }
+        Update: { name?: string; path?: string; language?: string; content?: string; updated_at?: string }
+        Relationships: []
+      }
       project_favorites: {
         Row: {
           created_at: string

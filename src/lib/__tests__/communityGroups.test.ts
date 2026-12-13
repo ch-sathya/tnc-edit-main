@@ -11,13 +11,14 @@ import {
 } from '../communityGroups';
 
 // Mock the supabase client
-vi.mock('@/integrations/supabase/client');
+vi.mock('@/lib/profileUtils', () => ({ ensureUserProfile: vi.fn() }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 
 const mockSupabase = supabase as any;
 
 describe('Community Groups Data Access Layer', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mockSupabase.from.mockReset();
   });
 
   describe('fetchCommunityGroups', () => {
@@ -27,7 +28,7 @@ describe('Community Groups Data Access Layer', () => {
           id: '1',
           name: 'Test Group',
           description: 'Test Description',
-          owner_id: 'user1',
+          created_by: 'user1',
           created_at: '2024-01-01T00:00:00Z',
           updated_at: '2024-01-01T00:00:00Z',
           group_memberships: [{ count: 5 }]
@@ -45,7 +46,11 @@ describe('Community Groups Data Access Layer', () => {
       // Mock the membership query
       mockSupabase.from.mockReturnValueOnce({
         select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ data: mockMemberships, error: null })
+        eq: vi.fn().mockResolvedValue({ count: 1, error: null })
+      });
+      mockSupabase.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(), match: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: mockMemberships[0], error: null })
       });
 
       const result = await fetchCommunityGroups('user1');
@@ -95,7 +100,7 @@ describe('Community Groups Data Access Layer', () => {
         id: '1',
         name: 'Test Group',
         description: 'Test Description',
-        owner_id: 'user1',
+        created_by: 'user1',
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
         group_memberships: [{ count: 5 }]
@@ -144,7 +149,7 @@ describe('Community Groups Data Access Layer', () => {
         id: '1',
         name: 'New Group',
         description: 'New Description',
-        owner_id: 'user1',
+        created_by: 'user1',
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z'
       };
@@ -186,44 +191,24 @@ describe('Community Groups Data Access Layer', () => {
       )).rejects.toThrow('A group with this name already exists');
     });
 
-    it('should clean up group if membership creation fails', async () => {
-      const mockGroup = {
-        id: '1',
-        name: 'New Group',
-        description: 'New Description',
-        owner_id: 'user1',
-        created_at: '2024-01-01T00:00:00Z',
-        updated_at: '2024-01-01T00:00:00Z'
-      };
-
-      const membershipError = { message: 'Membership creation failed' };
-
+    it('reports a failed create including a failed membership trigger', async () => {
       mockSupabase.from.mockReturnValueOnce({
-        insert: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockGroup, error: null })
-      }).mockReturnValueOnce({
-        insert: vi.fn().mockResolvedValue({ error: membershipError })
-      }).mockReturnValueOnce({
-        delete: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ error: null })
+        insert: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: null, error: { message: 'trigger failed' } })
       });
-
-      await expect(createCommunityGroup(
-        { name: 'New Group', description: 'New Description' },
-        'user1'
-      )).rejects.toThrow('Failed to add creator as group member');
+      await expect(createCommunityGroup({ name: 'New Group', description: 'New group' }, 'user1'))
+        .rejects.toThrow('Failed to create community group');
     });
   });
 
   describe('updateCommunityGroup', () => {
     it('should update a community group successfully', async () => {
-      const mockExistingGroup = { owner_id: 'user1' };
+      const mockExistingGroup = { created_by: 'user1' };
       const mockUpdatedGroup = {
         id: '1',
         name: 'Updated Group',
         description: 'Updated Description',
-        owner_id: 'user1',
+        created_by: 'user1',
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T01:00:00Z'
       };
@@ -267,7 +252,7 @@ describe('Community Groups Data Access Layer', () => {
     });
 
     it('should reject update from non-owner', async () => {
-      const mockExistingGroup = { owner_id: 'user1' };
+      const mockExistingGroup = { created_by: 'user1' };
 
       mockSupabase.from.mockReturnValue({
         select: vi.fn().mockReturnThis(),
@@ -285,7 +270,7 @@ describe('Community Groups Data Access Layer', () => {
 
   describe('deleteCommunityGroup', () => {
     it('should delete a community group successfully', async () => {
-      const mockExistingGroup = { owner_id: 'user1' };
+      const mockExistingGroup = { created_by: 'user1' };
 
       mockSupabase.from.mockReturnValueOnce({
         select: vi.fn().mockReturnThis(),
@@ -300,7 +285,7 @@ describe('Community Groups Data Access Layer', () => {
     });
 
     it('should reject delete from non-owner', async () => {
-      const mockExistingGroup = { owner_id: 'user1' };
+      const mockExistingGroup = { created_by: 'user1' };
 
       mockSupabase.from.mockReturnValue({
         select: vi.fn().mockReturnThis(),
@@ -343,141 +328,48 @@ describe('Community Groups Data Access Layer', () => {
   });
 
   describe('leaveCommunityGroup', () => {
-    it('should leave a community group successfully as non-owner', async () => {
-      const mockGroupInfo = {
-        id: '1',
-        owner_id: 'user2', // Different user is owner
-        name: 'Test Group',
-        group_memberships: [{}, {}] // Array with 2 items representing 2 members
+    function mockLeave(owner: string, count: number, member = true) {
+      const deletion = vi.fn().mockReturnThis();
+      const chain = {
+        select: vi.fn().mockReturnThis(), match: vi.fn().mockReturnThis(),
+        maybeSingle: async () => ({ data: member ? { id: 'membership' } : null }),
+        eq: vi.fn().mockReturnThis(), single: async () => ({ data: owner ? { created_by: owner } : null }),
+        count, delete: deletion,
       };
-      const mockMembership = { id: 'membership1' };
+      mockSupabase.from.mockReturnValue(chain);
+      mockSupabase.rpc.mockReset().mockResolvedValue({ data: 'user2' });
+      return chain;
+    }
 
-      // Mock group info fetch
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockGroupInfo, error: null })
-      });
-
-      // Mock membership check
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        match: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockMembership, error: null })
-      });
-
-      // Mock delete membership operation
-      mockSupabase.from.mockReturnValueOnce({
-        delete: vi.fn().mockReturnThis(),
-        match: vi.fn().mockResolvedValue({ error: null })
-      });
-
-      await expect(leaveCommunityGroup('1', 'user1')).resolves.not.toThrow();
+    it('removes only the membership of a non-owner', async () => {
+      const query = mockLeave('user2', 2);
+      await leaveCommunityGroup('1', 'user1');
+      expect(mockSupabase.from).toHaveBeenLastCalledWith('group_memberships');
+      expect(query.delete).toHaveBeenCalledOnce();
+      expect(mockSupabase.rpc).not.toHaveBeenCalled();
     });
-
-    it('should delete group when owner leaves with other members', async () => {
-      const mockGroupInfo = {
-        id: '1',
-        owner_id: 'user1', // Current user is owner
-        name: 'Test Group',
-        group_memberships: [{}, {}, {}] // Array with 3 items representing 3 members
-      };
-      const mockMembership = { id: 'membership1' };
-
-      // Mock group info fetch
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockGroupInfo, error: null })
+    it('transfers ownership before leaving other members', async () => {
+      const query = mockLeave('user1', 2);
+      await leaveCommunityGroup('1', 'user1');
+      expect(mockSupabase.rpc).toHaveBeenCalledWith('transfer_group_ownership_on_leave', {
+        p_group_id: '1', p_current_owner: 'user1'
       });
-
-      // Mock membership check
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        match: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockMembership, error: null })
-      });
-
-      // Mock delete group operation (not membership delete)
-      mockSupabase.from.mockReturnValueOnce({
-        delete: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ error: null })
-      });
-
-      await expect(leaveCommunityGroup('1', 'user1')).resolves.not.toThrow();
+      expect(mockSupabase.rpc.mock.invocationCallOrder[0]).toBeLessThan(query.delete.mock.invocationCallOrder[0]);
+      expect(mockSupabase.from).toHaveBeenLastCalledWith('group_memberships');
     });
-
-    it('should leave normally when owner leaves single-member group', async () => {
-      const mockGroupInfo = {
-        id: '1',
-        owner_id: 'user1', // Current user is owner
-        name: 'Test Group',
-        group_memberships: [{}] // Array with 1 item representing 1 member
-      };
-      const mockMembership = { id: 'membership1' };
-
-      // Mock group info fetch
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockGroupInfo, error: null })
-      });
-
-      // Mock membership check
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        match: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockMembership, error: null })
-      });
-
-      // Mock delete membership operation
-      mockSupabase.from.mockReturnValueOnce({
-        delete: vi.fn().mockReturnThis(),
-        match: vi.fn().mockResolvedValue({ error: null })
-      });
-
-      await expect(leaveCommunityGroup('1', 'user1')).resolves.not.toThrow();
+    it('deletes the empty group when its last owner leaves', async () => {
+      const query = mockLeave('user1', 1);
+      await leaveCommunityGroup('1', 'user1');
+      expect(mockSupabase.from).toHaveBeenLastCalledWith('community_groups');
+      expect(query.delete).toHaveBeenCalledOnce();
     });
-
-    it('should reject leaving if not a member', async () => {
-      const mockGroupInfo = {
-        id: '1',
-        owner_id: 'user2',
-        name: 'Test Group',
-        group_memberships: [{}, {}] // Array with 2 items representing 2 members
-      };
-
-      // Mock group info fetch
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: mockGroupInfo, error: null })
-      });
-
-      // Mock membership check (no membership found)
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        match: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: null, error: null })
-      });
-
-      await expect(leaveCommunityGroup('1', 'user1')).rejects.toThrow(
-        'You are not a member of this group'
-      );
+    it('rejects a non-member', async () => {
+      mockLeave('user2', 1, false);
+      await expect(leaveCommunityGroup('1', 'user1')).rejects.toThrow('You are not a member');
     });
-
-    it('should handle group not found error', async () => {
-      const mockError = { message: 'Group not found' };
-
-      mockSupabase.from.mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: null, error: mockError })
-      });
-
-      await expect(leaveCommunityGroup('1', 'user1')).rejects.toThrow(
-        'Failed to fetch group information'
-      );
+    it('reports a missing group', async () => {
+      mockLeave('', 0);
+      await expect(leaveCommunityGroup('1', 'user1')).rejects.toThrow('Group not found');
     });
   });
 });

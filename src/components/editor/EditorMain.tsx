@@ -24,6 +24,7 @@ export const EditorMain = ({ file, onChange }: EditorMainProps) => {
   return (
     <Editor
       height="100%"
+      key={file.id}
       language={file.language}
       value={file.content}
       onChange={(value) => onChange(value || '')}

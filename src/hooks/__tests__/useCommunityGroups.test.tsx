@@ -78,7 +78,7 @@ describe('useCommunityGroups hooks', () => {
     });
 
     it('should handle fetch error', async () => {
-      const mockError = new Error('Failed to fetch groups');
+      const mockError = new Error('Permission denied');
       mockCommunityGroupsLib.fetchCommunityGroups.mockRejectedValue(mockError);
 
       const { result } = renderHook(() => useCommunityGroups(), {

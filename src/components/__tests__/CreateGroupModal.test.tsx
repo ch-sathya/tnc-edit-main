@@ -218,12 +218,12 @@ describe('CreateGroupModal', () => {
 
     const nameInput = screen.getByPlaceholderText('Enter group name...');
     const descriptionInput = screen.getByPlaceholderText('Describe what this group is about...');
-    const submitButton = screen.getByRole('button', { name: 'Create Group' });
+    const submitButton = screen.getByRole('button', { name: 'Creating...' });
 
     expect(nameInput).toBeDisabled();
     expect(descriptionInput).toBeDisabled();
     expect(submitButton).toBeDisabled();
-    expect(screen.getByText('Create Group')).toBeInTheDocument();
+    expect(screen.getByText('Creating...')).toBeInTheDocument();
   });
 
   it('handles form cancellation', async () => {

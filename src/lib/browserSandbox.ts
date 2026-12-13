@@ -18,7 +18,8 @@ const TIMEOUT_MS = 5000;
 const MAX_OUTPUT_LENGTH = 50_000;
 
 const RUNNER = `
-<!doctype html><html><body><script>
+<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:"></head><body><script>
+  const workerSource = function () {
   var outputs = [];
   var format = function (v) {
     if (v === null) return 'null';
@@ -36,11 +37,11 @@ const RUNNER = `
   console.info = function () { push('INFO: ', arguments); };
   console.table = function (d) { push('', [d]); };
 
-  window.addEventListener('message', function (event) {
+  self.addEventListener('message', function (event) {
     var data = event.data || {};
     if (data.type !== 'run') return;
     var reply = function (payload) {
-      parent.postMessage({ type: 'result', id: data.id, outputs: outputs, ...payload }, '*');
+      self.postMessage({ type: 'result', id: data.id, outputs: outputs, ...payload });
     };
     try {
       var fn = new Function('input', '"use strict";' + data.code);
@@ -51,17 +52,17 @@ const RUNNER = `
       reply({ success: false, error: String((err && err.message) || err) });
     }
   });
+  };
+  const url = URL.createObjectURL(new Blob(['(' + workerSource.toString() + ')()'], {type: 'text/javascript'}));
+  const worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  worker.onmessage = function(event) { parent.postMessage(event.data, '*'); };
+  window.addEventListener('message', function(event) {
+    if (event.source === parent) worker.postMessage(event.data);
+  });
   parent.postMessage({ type: 'ready' }, '*');
 <\/script></body></html>
 `;
-
-/** Strips the most common TypeScript annotations so TS snippets can run as JS. */
-export const stripTypeScript = (code: string): string =>
-  code
-    .replace(/interface\s+\w+\s*\{[^}]*\}/gs, '')
-    .replace(/type\s+\w+\s*=\s*[^;]+;/g, '')
-    .replace(/\bas\s+\w+/g, '')
-    .replace(/:\s*(string|number|boolean|any|void|object|unknown|never)(\[\])?\s*([=,)\{;])/g, '$3');
 
 export const runInBrowserSandbox = (code: string, input?: string): Promise<SandboxResult> => {
   const startTime = Date.now();
@@ -114,7 +115,7 @@ export const runInBrowserSandbox = (code: string, input?: string): Promise<Sandb
       });
     };
 
-    window.addEventListener('message', onMessage);
+    self.addEventListener('message', onMessage);
     document.body.appendChild(iframe);
   });
 };

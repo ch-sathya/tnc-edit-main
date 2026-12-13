@@ -5,11 +5,13 @@ import { CollaborationUser } from './types';
 // Mock Socket.IO server for testing
 class MockSocket {
   public id: string;
+  public data: { userId: string };
   private events: Map<string, Function> = new Map();
   private rooms: Set<string> = new Set();
 
   constructor(id: string) {
     this.id = id;
+    this.data = { userId: id.replace('socket-', 'user-') };
   }
 
   on(event: string, callback: Function) {
@@ -42,7 +44,7 @@ class MockSocket {
   trigger(event: string, data?: any) {
     const handler = this.events.get(event);
     if (handler) {
-      handler(data);
+      return handler(data);
     }
   }
 }
@@ -79,7 +81,15 @@ describe('CollaborationSocketServer', () => {
 
   beforeEach(() => {
     server = new MockServer();
-    collaborationServer = new CollaborationSocketServer(server as any);
+    collaborationServer = new CollaborationSocketServer(server as any, {
+      from: (table: string) => ({
+        select() { return this; },
+        eq() { return this; },
+        single: async () => ({ data: table === 'profiles' ? { display_name: 'Test User' } : { role: 'member' } }),
+      }),
+    } as any, Object.fromEntries(['roomJoin','typing','cursorUpdate','fileSwitch','selectionUpdate','activity'].map(
+      key => [key, { isAllowed: () => true }]
+    )) as any);
     collaborationServer.initialize();
   });
 
@@ -88,7 +98,7 @@ describe('CollaborationSocketServer', () => {
     expect(typeof collaborationServer.initialize).toBe('function');
   });
 
-  test('should handle user joining collaboration', () => {
+  test('should handle user joining collaboration', async () => {
     const socket = server.simulateConnection('socket-1');
     
     const testUser: CollaborationUser = {
@@ -105,7 +115,7 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Simulate join collaboration event
-    socket.trigger('join-collaboration', joinData);
+    await socket.trigger('join-collaboration', joinData);
 
     // Verify user is tracked
     const activeUsers = collaborationServer.getActiveUsers('group-1');
@@ -114,7 +124,7 @@ describe('CollaborationSocketServer', () => {
     expect(activeUsers[0].name).toBe('Test User');
   });
 
-  test('should handle user leaving collaboration', () => {
+  test('should handle user leaving collaboration', async () => {
     const socket = server.simulateConnection('socket-1');
     
     const testUser: CollaborationUser = {
@@ -126,7 +136,7 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Join first
-    socket.trigger('join-collaboration', {
+    await socket.trigger('join-collaboration', {
       groupId: 'group-1',
       user: testUser
     });
@@ -142,7 +152,7 @@ describe('CollaborationSocketServer', () => {
     expect(collaborationServer.getActiveUsers('group-1')).toHaveLength(0);
   });
 
-  test('should handle cursor updates', () => {
+  test('should handle cursor updates', async () => {
     const socket = server.simulateConnection('socket-1');
     
     const testUser: CollaborationUser = {
@@ -154,7 +164,7 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Join collaboration first
-    socket.trigger('join-collaboration', {
+    await socket.trigger('join-collaboration', {
       groupId: 'group-1',
       user: testUser
     });
@@ -178,7 +188,7 @@ describe('CollaborationSocketServer', () => {
     }).not.toThrow();
   });
 
-  test('should handle typing indicators', () => {
+  test('should handle typing indicators', async () => {
     const socket = server.simulateConnection('socket-1');
     
     const testUser: CollaborationUser = {
@@ -190,7 +200,7 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Join collaboration first
-    socket.trigger('join-collaboration', {
+    await socket.trigger('join-collaboration', {
       groupId: 'group-1',
       user: testUser
     });
@@ -208,7 +218,7 @@ describe('CollaborationSocketServer', () => {
     }).not.toThrow();
   });
 
-  test('should track user count correctly', () => {
+  test('should track user count correctly', async () => {
     const socket1 = server.simulateConnection('socket-1');
     const socket2 = server.simulateConnection('socket-2');
     
@@ -229,8 +239,8 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Both users join the same group
-    socket1.trigger('join-collaboration', { groupId: 'group-1', user: user1 });
-    socket2.trigger('join-collaboration', { groupId: 'group-1', user: user2 });
+    await socket1.trigger('join-collaboration', { groupId: 'group-1', user: user1 });
+    await socket2.trigger('join-collaboration', { groupId: 'group-1', user: user2 });
 
     expect(collaborationServer.getUserCount('group-1')).toBe(2);
     expect(collaborationServer.isUserOnline('user-1')).toBe(true);
@@ -244,7 +254,7 @@ describe('CollaborationSocketServer', () => {
     expect(collaborationServer.isUserOnline('user-2')).toBe(true);
   });
 
-  test('should handle disconnection cleanup', () => {
+  test('should handle disconnection cleanup', async () => {
     const socket = server.simulateConnection('socket-1');
     
     const testUser: CollaborationUser = {
@@ -256,7 +266,7 @@ describe('CollaborationSocketServer', () => {
     };
 
     // Join collaboration
-    socket.trigger('join-collaboration', {
+    await socket.trigger('join-collaboration', {
       groupId: 'group-1',
       user: testUser
     });

@@ -25,42 +25,12 @@ class CommunityGroupErrorClass extends Error implements CommunityGroupError {
  */
 export const fetchCommunityGroups = async (userId?: string): Promise<CommunityGroup[]> => {
   try {
-    console.log('Fetching community groups for user:', userId);
     
-    // First, try a simple query to check if the table exists and is accessible
-    let groups, error;
-    
-    try {
-      const result = await supabase
-        .from('community_groups')
-        .select('*')
-        .order('created_at', { ascending: false });
-      
-      groups = result.data;
-      error = result.error;
-    } catch (queryError) {
-      console.error('Database query failed:', queryError);
-      // If there's a fundamental issue with the database connection, return empty array
-      console.warn('Database not accessible, returning empty array for community groups');
-      return [];
-    }
-    
-    console.log('Groups query result:', { groups, error });
-
-    if (error) {
-      console.error('Groups query error details:', error);
-      
-      // If the table doesn't exist or there's a permission issue, return empty array
-      // This allows the app to function even if the community feature isn't fully set up
-      if (error.code === '42P01' || error.code === 'PGRST116' || error.message?.includes('relation') || error.message?.includes('does not exist')) {
-        console.warn('Community groups table not found or not accessible, returning empty array');
-        return [];
-      }
-      
-      // For other errors, also return empty array to prevent app crash
-      console.warn('Community groups query failed, returning empty array:', error);
-      return [];
-    }
+    const { data: groups, error } = await supabase
+      .from('community_groups').select('*').order('created_at', { ascending: false });
+    if (error) throw new CommunityGroupErrorClass({
+      message: 'Failed to fetch community groups', code: error.code, details: error,
+    });
 
     if (!groups || groups.length === 0) {
       console.log('No groups found, returning empty array');
@@ -111,7 +81,6 @@ export const fetchCommunityGroups = async (userId?: string): Promise<CommunityGr
       });
     }
 
-    console.log('Returning groups with membership info:', groupsWithMembership);
     return groupsWithMembership;
   } catch (error) {
     console.error('Error in fetchCommunityGroups:', error);
@@ -120,9 +89,8 @@ export const fetchCommunityGroups = async (userId?: string): Promise<CommunityGr
       throw error;
     }
     
-    // For any unexpected errors, return empty array to prevent app crash
-    console.warn('Unexpected error fetching community groups, returning empty array:', error);
-    return [];
+    throw new CommunityGroupErrorClass({ message: 'Failed to fetch community groups', details: error });
+
   }
 };
 

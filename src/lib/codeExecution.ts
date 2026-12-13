@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { runInBrowserSandbox, stripTypeScript } from '@/lib/browserSandbox';
+import { runInBrowserSandbox } from '@/lib/browserSandbox';
 
 interface ExecuteResult {
   success: boolean;
@@ -8,7 +8,7 @@ interface ExecuteResult {
   executionTime: number;
 }
 
-const BROWSER_SANDBOXED = new Set(['javascript', 'jsx', 'typescript', 'tsx']);
+const BROWSER_SANDBOXED = new Set(['javascript', 'typescript']);
 
 export const executeCode = async (
   code: string,
@@ -20,8 +20,18 @@ export const executeCode = async (
   // JS/TS run locally in a sandboxed iframe (opaque origin, no session access),
   // which keeps untrusted code away from any server privileges.
   if (BROWSER_SANDBOXED.has(lang)) {
-    const source = lang.startsWith('t') ? stripTypeScript(code) : code;
-    return runInBrowserSandbox(source, input);
+    try {
+      const source = lang === 'typescript'
+        ? (await import('sucrase')).transform(code, { transforms: ['typescript'] }).code
+        : code;
+      return runInBrowserSandbox(source, input);
+    } catch (error) {
+      return { success: false, output: '', error: String(error), executionTime: 0 };
+    }
+  }
+  if (!['html', 'css', 'scss', 'json', 'markdown'].includes(lang)) {
+    return { success: false, output: '', executionTime: 0,
+      error: 'Editing only. This beta runs JavaScript and TypeScript snippets.' };
   }
 
   try {

@@ -76,10 +76,8 @@ export function ShareModal({ open, onOpenChange, url, title = 'Share', descripti
 
 /** Build a shareable URL that always resolves to the published site, avoiding login-gated preview hosts. */
 export function buildShareUrl(path: string): string {
-  if (typeof window === 'undefined') return `https://the-night-club.lovable.app${path}`;
-  const isPreview = window.location.hostname.startsWith('id-preview--') || window.location.hostname.endsWith('.lovableproject.com');
-  const origin = isPreview ? 'https://the-night-club.lovable.app' : window.location.origin;
-  return `${origin}${path}`;
+  const origin = import.meta.env.VITE_SITE_URL || (typeof window === "undefined" ? "" : window.location.origin);
+  return origin.replace(/\/$/, "") + path;
 }
 
 /** The only public profile URL shape. Returns null until a username exists. */

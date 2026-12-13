@@ -1,9 +1,10 @@
+import ErrorBoundary from "./components/ErrorBoundary";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { useEffect, Suspense } from "react";
+import { useEffect, Suspense, lazy } from "react";
 import { Loader2 } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { TopLoadingBar } from "@/components/TopLoadingBar";
@@ -11,28 +12,28 @@ import { NoiseOverlay, SmoothCursor } from "@/components/animations/FluidBackgro
 import { AmbientBackground } from "@/components/animations/AmbientBackground";
 import Index from "./pages/Index";
 import Home from "./pages/Home";
-import Portfolio from "./pages/Portfolio";
-import Projects from "./pages/Projects";
-import ProjectDetail from "./pages/ProjectDetail";
-import Editor from "./pages/Editor";
-import Collaborate from "./pages/Collaborate";
-import CollaborationRoom from "./pages/CollaborationRoom";
-import Community from "./pages/Community";
-import Connections from "./pages/Connections";
-import News from "./pages/News";
-import NewsArticle from "./components/NewsArticle";
-import Auth from "./pages/Auth";
-import UsernameSetup from "./pages/UsernameSetup";
-import Settings from "./pages/Settings";
-import ResetPassword from "./pages/ResetPassword";
-import JoinRoom from "./pages/JoinRoom";
-import Pricing from "./pages/Pricing";
-import Privacy from "./pages/Privacy";
-import Terms from "./pages/Terms";
-import NotFound from "./pages/NotFound";
-import UserProfile from "./pages/UserProfile";
-import SharedSnippet from "./pages/SharedSnippet";
-import Notifications from "./pages/Notifications";
+const Portfolio = lazy(() => import("./pages/Portfolio"));
+const Projects = lazy(() => import("./pages/Projects"));
+const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
+const Editor = lazy(() => import("./pages/Editor"));
+const Collaborate = lazy(() => import("./pages/Collaborate"));
+const CollaborationRoom = lazy(() => import("./pages/CollaborationRoom"));
+const Community = lazy(() => import("./pages/Community"));
+const Connections = lazy(() => import("./pages/Connections"));
+const News = lazy(() => import("./pages/News"));
+const NewsArticle = lazy(() => import("./components/NewsArticle"));
+const Auth = lazy(() => import("./pages/Auth"));
+const UsernameSetup = lazy(() => import("./pages/UsernameSetup"));
+const Settings = lazy(() => import("./pages/Settings"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const JoinRoom = lazy(() => import("./pages/JoinRoom"));
+const Pricing = lazy(() => import("./pages/Pricing"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const UserProfile = lazy(() => import("./pages/UserProfile"));
+const SharedSnippet = lazy(() => import("./pages/SharedSnippet"));
+const Notifications = lazy(() => import("./pages/Notifications"));
 
 const queryClient = new QueryClient();
 
@@ -45,7 +46,7 @@ const PageLoader = () => (
       transition={{ duration: 0.4 }}
     >
       <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-      <span className="text-sm">Loading…</span>
+      <span className="text-sm">The Night Club</span>
     </motion.div>
   </div>
 );
@@ -124,7 +125,7 @@ const App = () => {
           <AmbientBackground />
           <NoiseOverlay />
           <SmoothCursor />
-          <AnimatedRoutes />
+          <ErrorBoundary><AnimatedRoutes /></ErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

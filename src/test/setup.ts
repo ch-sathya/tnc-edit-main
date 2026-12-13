@@ -12,6 +12,7 @@ vi.mock('@/integrations/supabase/client', () => ({
       eq: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       single: vi.fn(),
+      maybeSingle: vi.fn(),
     })),
     channel: vi.fn(() => ({
       on: vi.fn().mockReturnThis(),

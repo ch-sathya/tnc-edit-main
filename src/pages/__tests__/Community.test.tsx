@@ -9,7 +9,16 @@ import { useCommunityGroups, useCommunityGroup } from '@/hooks/useCommunityGroup
 
 // Mock the hooks
 vi.mock('@/hooks/useAuth');
-vi.mock('@/hooks/useCommunityGroups');
+vi.mock('@/hooks/useCommunityGroups', () => ({
+  useCommunityGroups: vi.fn(), useCommunityGroup: vi.fn(),
+  useJoinCommunityGroup: () => ({ isPending: false }), useLeaveCommunityGroup: () => ({ isPending: false }),
+}));
+vi.mock('@/hooks/useCommunityPosts', () => ({ useCommunityPosts: () => ({ data: [] }) }));
+vi.mock('@/components/Navigation', () => ({ default: () => null }));
+vi.mock('@/components/community/GroupSidebar', () => ({ default: () => null }));
+vi.mock('@/components/GroupMembersModal', () => ({ default: () => null }));
+vi.mock('@/components/GroupSettingsModal', () => ({ default: () => null }));
+vi.mock('@/components/community/CreatePostModal', () => ({ default: () => null }));
 vi.mock('@/components/CommunityGroupList', () => ({
   default: ({ onCreateGroup, onGroupSelect }: any) => (
     <div data-testid="community-group-list">
@@ -89,12 +98,13 @@ describe('Community Page', () => {
     id: 'group-1',
     name: 'Test Group',
     description: 'A test group',
-    owner_id: 'user-1',
+    created_by: 'user-1', is_member: true,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   };
 
   beforeEach(() => {
+    window.history.replaceState({}, "", "/community");
     vi.clearAllMocks();
     
     mockUseAuth.mockReturnValue({
@@ -177,6 +187,7 @@ describe('Community Page', () => {
     const selectGroupButton = screen.getByTestId('select-group');
     await user.click(selectGroupButton);
 
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
     expect(screen.getByTestId('group-chat')).toBeInTheDocument();
     expect(screen.getByText('Chat for group: group-1')).toBeInTheDocument();
   });
@@ -208,11 +219,13 @@ describe('Community Page', () => {
     // Navigate to chat
     const selectGroupButton = screen.getByTestId('select-group');
     await user.click(selectGroupButton);
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
     expect(screen.getByTestId('group-chat')).toBeInTheDocument();
 
     // Go back to groups
     const backButton = screen.getByTestId('back-to-groups');
     await user.click(backButton);
+    await user.click(screen.getByText('Back'));
 
     expect(screen.queryByTestId('group-chat')).not.toBeInTheDocument();
     expect(screen.getByTestId('community-group-list')).toBeInTheDocument();
@@ -227,7 +240,7 @@ describe('Community Page', () => {
     await user.click(selectGroupButton);
 
     // Check breadcrumb shows group name
-    expect(screen.getByText('Test Group')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Test Group' })).toBeInTheDocument();
     expect(screen.getAllByText('Community')).toHaveLength(1);
     expect(screen.getAllByText('Home')).toHaveLength(1);
   });
@@ -239,14 +252,14 @@ describe('Community Page', () => {
     const homeLink = screen.getByText('Home');
     
     // Test Enter key
-    homeLink.focus();
+    homeLink.closest("button")!.focus();
     await user.keyboard('{Enter}');
     expect(mockNavigate).toHaveBeenCalledWith('/');
 
     vi.clearAllMocks();
 
     // Test Space key
-    homeLink.focus();
+    homeLink.closest("button")!.focus();
     await user.keyboard(' ');
     expect(mockNavigate).toHaveBeenCalledWith('/');
   });

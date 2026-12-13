@@ -109,13 +109,13 @@ const Community = () => {
                 <Breadcrumb>
                   <BreadcrumbList>
                     <BreadcrumbItem>
-                      <BreadcrumbLink onClick={() => navigate('/')} className="flex items-center gap-1 cursor-pointer hover:text-foreground">
+                      <BreadcrumbLink role="button" tabIndex={0} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.currentTarget.click(); } }} onClick={() => navigate('/')} className="flex items-center gap-1 cursor-pointer hover:text-foreground">
                         <Home className="h-4 w-4" />Home
                       </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />
                     <BreadcrumbItem>
-                      <BreadcrumbLink onClick={handleBackToGroups} className="flex items-center gap-1 cursor-pointer hover:text-foreground">
+                      <BreadcrumbLink role="button" tabIndex={0} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.currentTarget.click(); } }} onClick={handleBackToGroups} className="flex items-center gap-1 cursor-pointer hover:text-foreground">
                         <Users className="h-4 w-4" />Community
                       </BreadcrumbLink>
                     </BreadcrumbItem>
@@ -333,6 +333,9 @@ const Community = () => {
         <main className="min-h-screen bg-transparent p-3 sm:p-6">
           <div className="max-w-7xl mx-auto">
             <header className="mb-6">
+              <button type="button" className="mb-3 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" onClick={() => navigate('/')}>
+                <ArrowLeft className="size-4" /><span className="sm:hidden">Back</span><span className="hidden sm:inline">Home</span>
+              </button>
               <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Community</h1>
               <p className="text-muted-foreground mt-2 text-sm sm:text-base">
                 Discover developer communities, share posts, and join live discussions

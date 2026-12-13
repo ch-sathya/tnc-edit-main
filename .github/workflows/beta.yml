@@ -1,0 +1,26 @@
+name: Beta checks
+on:
+  pull_request:
+  push:
+    branches: [main, production-beta]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:run
+      - run: npm run build
+      - name: Check public branding
+        run: |
+          test -s dist/social.png
+          if grep -rilE 'lovable|gptengineer' dist/index.html dist/assets --include='*.js' --include='*.html'; then
+            exit 1
+          fi
