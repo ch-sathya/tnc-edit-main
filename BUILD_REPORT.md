@@ -102,3 +102,11 @@ Room chat now opens on the latest 100 messages, displays them chronologically an
 The production build, branding check, TypeScript, 234 tests in 30 suites and isolated Chromium checks passed. The local preview served the compiled index. Browser checks cover retrying failed history reads, 101 messages, loading older history, a missed reply on reconnect, duplicate prevention and retrying a rejected send. Repository lint still reports 187 errors and 40 warnings. Bundle size warnings remain.
 
 Loading older history rereads the requested pages. A disconnect longer than that window may require loading more history. Next local checks cover notification delivery and navigation during in-flight saves. The release still needs independent multi-user realtime validation and database migration verification. No hosted deployment or database change was made.
+
+## Build 16 — 14 December 2026
+
+Phase 2 notification synchronization and Phase 3 recovery checks advanced. The bell refreshes the shared inbox on owner-filtered inserts and updates, subscription recovery, reconnect and return to a visible tab. A one-minute visible-tab check reconciles missed changes and deletes. The existing 50-item window still limits badge counts.
+
+The pending notification publication migration passed twice on an isolated PGlite database with row security enabled. CI now includes that check. Chromium fixtures verified missed delivery, external read and deletion, plus Exit during a delayed file switch, the unload warning and local recovery after a conflicting save. The production build, branding, TypeScript, 234 tests in 30 suites and isolated route suite passed. The preview index matched dist. Targeted lint passed. Repository-wide lint debt remains.
+
+No hosted database or deployment changed. Real Supabase event delivery and simultaneous sessions remain unverified. Next local work covers browser history navigation during edits and recovery across independent collaboration clients.

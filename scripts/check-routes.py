@@ -148,6 +148,18 @@ def inbox(page):
     page.get_by_role('button', name='Try again').click()
     page.get_by_text('Test message', exact=True).wait_for()
     assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    rows.insert(0, dict(example, id='n2', title='Missed notification'))
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    missed = page.get_by_text('Missed notification', exact=True)
+    missed.wait_for()
+    page.get_by_role('tab', name='Unread (2)').wait_for()
+    rows[0]['read'] = True
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.get_by_role('tab', name='Unread (1)').wait_for()
+    expect(missed).to_have_count(0)
+    rows.pop(0)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.get_by_role('tab', name='All (1)').wait_for()
     button = page.get_by_role('button', name='Mark as read', exact=True)
     button.click()
     page.get_by_text('Could not update notifications.', exact=False).first.wait_for()
@@ -251,6 +263,9 @@ def workspaces(page):
         if (table == 'collaboration_files' and room == 'failed') or request.method == 'POST':
             return route.fulfill(status=403, json={'message': 'internal fixture error'})
         rows = records[table]
+        if table == 'collaboration_files' and mode.get('delaySnapshot') and 'id' in parse_qs(urlparse(request.url).query):
+            mode['snapshot'] = route
+            return
         if 'vnd.pgrst.object' in request.headers.get('accept', ''):
             assert len(rows) == 1
             return route.fulfill(json=rows[0])
@@ -316,8 +331,20 @@ def workspaces(page):
     file.update(content='newer remote version', updated_at='2026-01-01T00:00:01Z')
     page.locator('.monaco-editor .view-lines').first.click()
     page.keyboard.press('Control+End')
+    mode['delaySnapshot'] = True
     page.keyboard.insert_text(' // local edit')
+    expect(view).to_contain_text('local edit')
     page.get_by_text('other.js', exact=True).first.click()
+    for _ in range(100):
+        if 'snapshot' in mode:
+            break
+        page.wait_for_timeout(50)
+    assert 'snapshot' in mode
+    page.get_by_role('button', name='Exit', exact=True).click()
+    expect(view).to_contain_text('local edit')
+    assert page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    mode['delaySnapshot'] = False
+    mode.pop('snapshot').fulfill(json=[file])
     with page.expect_download() as download:
         page.get_by_role('button', name='Download my edits').click()
     recovered = download.value.path().read_text()

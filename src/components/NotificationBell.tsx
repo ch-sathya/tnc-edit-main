@@ -33,6 +33,44 @@ export const NotificationBell: React.FC = () => {
   const [pendingRequests, setPendingRequests] = useState<PendingRequest[]>([]);
   const [processingRequest, setProcessingRequest] = useState<string | null>(null);
 
+  const owner = user?.id;
+  useEffect(() => {
+    if (!owner) return;
+    const queryKey = notificationKey(owner);
+    let active = true;
+    let timer: number | undefined;
+    const refresh = () => {
+      if (!active || document.hidden || timer !== undefined) return;
+      timer = window.setTimeout(async () => {
+        timer = undefined;
+        // A first load can still be in flight when the subscription catches up.
+        await client.cancelQueries({ queryKey });
+        if (active) void client.invalidateQueries({ queryKey });
+      }, 100);
+    };
+    const filter = { schema: 'public', table: 'notifications', filter: `user_id=eq.${owner}` };
+    const channel = supabase.channel(`notifications-${owner}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { ...filter, event: 'INSERT' }, refresh)
+      .on('postgres_changes', { ...filter, event: 'UPDATE' }, refresh)
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') refresh();
+      });
+    // Reconcile missed events and deletes without subscribing to unfiltered deletes.
+    const interval = window.setInterval(() => {
+      if (!client.isFetching({ queryKey })) refresh();
+    }, 60_000);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [client, owner]);
+
   useEffect(() => {
     if (!user) return;
 
@@ -70,21 +108,6 @@ export const NotificationBell: React.FC = () => {
     };
 
     fetchPendingRequests();
-
-    // Subscribe to realtime notifications
-    const notifChannel = supabase
-      .channel('notifications')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        () => void client.invalidateQueries({ queryKey: notificationKey(user.id) })
-      )
-      .subscribe();
 
     // Subscribe to connection requests
     const connChannel = supabase
@@ -127,10 +150,9 @@ export const NotificationBell: React.FC = () => {
 
     return () => {
       active = false;
-      supabase.removeChannel(notifChannel);
       supabase.removeChannel(connChannel);
     };
-  }, [client, user]);
+  }, [user]);
 
   const handleConnectionAction = async (requestId: string, action: 'accept' | 'decline') => {
     if (!user) return;
