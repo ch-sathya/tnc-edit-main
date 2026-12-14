@@ -81,3 +81,11 @@ https://the-night-club-review.centeredkestrel128.chatgpt.site
 This is a public review frontend using the repository's existing publishable Supabase settings. It has no separate staging database. Use non-sensitive examples. The host does not require ChatGPT sign-in. Private application routes still use the normal Night Club session.
 
 For updates, build the approved production-beta revision with VITE_SITE_URL set to the review origin. Publish the resulting dist directory as a new version of the same Site. The GitHub checks do not publish it automatically. Verify signed-out access to the root and deep links and compare the served entry bundle, CSS and social image with that build. Recheck allowed email redirect destinations before verifying sign-up or recovery with real accounts.
+
+## Concurrent PostgreSQL and restore rehearsal
+
+Run `PATH="$(pg_config --bindir):$PATH" npm run test:postgres` as a non-root user with PostgreSQL server and client binaries, Python 3 and Node installed. The script creates its own temporary cluster with TCP disabled, ignores inherited database connection settings and uses synthetic accounts. It copies selected schema definitions from the original migrations and applies all four pending migrations in order.
+
+The test holds a transaction open until PostgreSQL reports that a second session is waiting for its lock. It checks room availability, invite accounting, rollback, duplicate requests, AI credit settlement and simultaneous file writes. It restores a custom-format dump into a separate database in the same cluster and checks file contents, ownership, private membership, grants, balances, history and notification visibility. Cluster roles are shared. The room snapshot test covers write isolation only.
+
+Still rehearse against the hosted staging schema with independent clients. Check provider-managed roles, Storage objects, Auth, email, Realtime delivery and recovery time separately. This fixture does not include a full Supabase installation.

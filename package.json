@@ -13,6 +13,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:project-files": "node scripts/check-project-files.mjs",
+    "test:postgres": "python3 scripts/check-postgres.py",
     "test:entitlements": "node scripts/check-entitlements.mjs",
     "server:dev": "ts-node server/index.ts",
     "server:build": "tsc --project server/tsconfig.json",

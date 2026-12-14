@@ -136,3 +136,9 @@ Cleared 178 ESLint errors and 40 warnings without disabling lint rules. Added st
 Isolated checks cover 235 existing tests and two additional group access tests. Chromium verified sign-up validation, confirmation and reset destinations, recovery retry and the existing route and editor journeys. These checks simulate authentication and do not send email.
 
 Public review uses the existing client configuration. Publishing the frontend does not deploy the database migrations or Edge Functions. Hosted authentication, RLS, multi-user tests, scheduled ingestion, alert delivery and recovery still require independent verification. Keep the production release on hold.
+
+## Build 21 — 14 December 2026
+
+The release checks now run concurrent PostgreSQL transactions and restore a synthetic backup. Local PostgreSQL 17.12 passed the four pending migrations, last-seat and last-use contention, duplicate joins, direct versus invited entry, rollback, competing AI credit reservations and competing file writes. The restored database retained synthetic records and access restrictions. The in-memory room checks and strict lint also passed.
+
+The public review frontend remains Build 20. This checkpoint changes test infrastructure only. No hosted database, customer records, deployment settings or secrets changed. A hosted staging rehearsal remains open.
