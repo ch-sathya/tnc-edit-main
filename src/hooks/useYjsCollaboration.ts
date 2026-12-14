@@ -19,6 +19,7 @@ interface Params {
   userName: string;
   /** Set false for read-only participants. */
   canEdit?: boolean;
+  accessSignal?: AbortSignal;
 }
 
 interface Peer {
@@ -46,6 +47,7 @@ export const useYjsCollaboration = ({
   userId,
   userName,
   canEdit = true,
+  accessSignal,
 }: Params) => {
   const [status, setStatus] = useState<SyncStatus>('connecting');
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -62,6 +64,8 @@ export const useYjsCollaboration = ({
     if (!model) return;
 
     let disposed = false;
+    let disconnected = false;
+    const unavailable = () => disposed || accessSignal?.aborted;
     let dirty = false;
     let revision = 0;
     let ready = false;
@@ -82,15 +86,22 @@ export const useYjsCollaboration = ({
     });
 
     const send = (event: string, payload: Record<string, unknown>) => {
+      if (unavailable() || disconnected) return;
       channel.send({ type: 'broadcast', event, payload }).then(result => {
-        if (!disposed && result !== 'ok') setStatus('offline');
+        if (!unavailable() && result !== 'ok') setStatus('offline');
       }).catch(() => {
-        if (!disposed) setStatus('offline');
+        if (!unavailable()) setStatus('offline');
       });
     };
 
     // ── Document replication ───────────────────────────────
     const onDocUpdate = (update: Uint8Array, origin: unknown) => {
+      if (unavailable()) return;
+      if (origin === 'remote' && dirty) {
+        // A pending save no longer covers the full text after a peer edit.
+        revision++;
+        schedulePersist();
+      }
       if (origin !== 'remote' && origin !== 'seed' && canEdit) {
         dirty = true;
         revision++;
@@ -126,24 +137,27 @@ export const useYjsCollaboration = ({
     // ── Persistence (debounced snapshot for recovery) ──────
     let pending = Promise.resolve(true);
     const persistNow = () => {
-      if (!canEdit || !ready) return Promise.resolve(false);
+      if (!canEdit || !ready || disconnected || accessSignal?.aborted) return Promise.resolve(false);
       if (persistTimer.current) clearTimeout(persistTimer.current);
       const content = yText.toString();
       const snapshot = revision;
       if (!disposed) setStatus('saving');
       pending = pending.then(async () => {
-        const { error } = await supabase.from('collaboration_files')
+        if (accessSignal?.aborted || disconnected) return false;
+        const write = supabase.from('collaboration_files')
           .update({ content, updated_at: new Date().toISOString() })
-          .eq('id', fileId).eq('room_id', roomId).select('id').single();
+          .eq('id', fileId).eq('room_id', roomId).select('id');
+        if (accessSignal) write.abortSignal(accessSignal);
+        const { error } = await write.single();
         if (error) throw error;
-        if (!disposed && snapshot === revision) {
+        if (!unavailable() && !disconnected && snapshot === revision) {
           dirty = false;
           setHasUnsyncedChanges(false);
           setStatus('saved');
         }
         return true;
       }).catch(() => {
-        if (!disposed) setStatus('error');
+        if (!unavailable() && !disconnected) setStatus('error');
         return false;
       });
       return pending;
@@ -157,7 +171,7 @@ export const useYjsCollaboration = ({
     window.addEventListener('beforeunload', warn);
 
     function schedulePersist() {
-      if (!canEdit) return;
+      if (!canEdit || unavailable() || disconnected) return;
       if (persistTimer.current) clearTimeout(persistTimer.current);
       persistTimer.current = setTimeout(() => {
         void persistNow();
@@ -170,48 +184,66 @@ export const useYjsCollaboration = ({
       editor.updateOptions({ readOnly: !canEdit });
     };
 
+    const receive = (handler: (message: Record<string, string>) => void) =>
+      ({ payload }: { payload: unknown }) => {
+        if (unavailable() || disconnected || !payload || typeof payload !== 'object') return;
+        try {
+          handler(payload as Record<string, string>);
+        } catch {
+          // A malformed peer event must not break the editor or log private text.
+          setStatus('error');
+        }
+      };
+
     channel
-      .on('broadcast', { event: 'doc-update' }, ({ payload }) => {
-        const raw = (payload as { update?: string }).update;
-        if (!raw) return;
-        Y.applyUpdate(doc, fromBase64(raw), 'remote');
-      })
-      .on('broadcast', { event: 'awareness' }, ({ payload }) => {
-        const raw = (payload as { update?: string }).update;
-        if (!raw) return;
-        applyAwarenessUpdate(awareness, fromBase64(raw), 'remote');
-      })
-      .on('broadcast', { event: 'sync-request' }, ({ payload }) => {
-        if (!ready) return;
-        const raw = (payload as { stateVector?: string }).stateVector;
-        if (!raw) return;
-        const diff = Y.encodeStateAsUpdate(doc, fromBase64(raw));
-        send('sync-response', { update: toBase64(diff) });
-      })
-      .on('broadcast', { event: 'sync-response' }, ({ payload }) => {
-        const raw = (payload as { update?: string }).update;
-        if (!raw) return;
-        Y.applyUpdate(doc, fromBase64(raw), 'remote');
+      .on('broadcast', { event: 'doc-update' }, receive(({ update }) => {
+        if (update) Y.applyUpdate(doc, fromBase64(update), 'remote');
+      }))
+      .on('broadcast', { event: 'awareness' }, receive(({ update }) => {
+        if (update) applyAwarenessUpdate(awareness, fromBase64(update), 'remote');
+      }))
+      .on('broadcast', { event: 'sync-request' }, receive(({ stateVector, requester }) => {
+        if (!ready || !stateVector) return;
+        const diff = Y.encodeStateAsUpdate(doc, fromBase64(stateVector));
+        send('sync-response', {
+          update: toBase64(diff), requester,
+          stateVector: toBase64(Y.encodeStateVector(doc)),
+        });
+      }))
+      .on('broadcast', { event: 'sync-response' }, receive(({ update, requester, stateVector }) => {
+        if (!update || (requester && requester !== String(doc.clientID))) return;
+        Y.applyUpdate(doc, fromBase64(update), 'remote');
+        // Return edits made during the disconnect, including deletion markers.
+        if (canEdit && stateVector && ready) {
+          const missing = Y.encodeStateAsUpdate(doc, fromBase64(stateVector));
+          send('doc-update', { update: toBase64(missing) });
+        }
         enableEditing();
+        if (dirty) schedulePersist();
         setStatus('synced');
-      })
+      }))
       .subscribe((state) => {
+        if (unavailable()) return;
         if (state === 'SUBSCRIBED') {
+          disconnected = false;
+          // A solo editor has no peer to send a sync response.
+          if (dirty) schedulePersist();
           setStatus('synced');
-          send('sync-request', { stateVector: toBase64(Y.encodeStateVector(doc)) });
+          send('sync-request', {
+            stateVector: toBase64(Y.encodeStateVector(doc)), requester: String(doc.clientID),
+          });
           send('awareness', {
             update: toBase64(encodeAwarenessUpdate(awareness, [doc.clientID])),
           });
-        } else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
-          setStatus('offline');
-        } else if (state === 'CLOSED') {
+        } else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED') {
+          disconnected = true;
           setStatus('offline');
         }
       });
 
     // Seed the document from the stored snapshot only when nobody else has state.
     const seedTimer = setTimeout(() => {
-      if (disposed) return;
+      if (unavailable()) return;
       if (ready) return;
       if (yText.length === 0 && initialContent.length > 0) {
         seedDocument(doc, initialContent);
@@ -242,7 +274,7 @@ export const useYjsCollaboration = ({
     };
     // `initialContent` intentionally excluded: it only seeds a brand-new document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, fileId, editor, userId, userName, canEdit]);
+  }, [roomId, fileId, editor, userId, userName, canEdit, accessSignal]);
 
   return { status, peers, hasUnsyncedChanges, save };
 };

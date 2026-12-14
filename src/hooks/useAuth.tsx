@@ -8,23 +8,32 @@ export const useAuth = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Set up auth state listener FIRST
+    let active = true;
+    let receivedEvent = false;
+    const apply = (current: Session | null) => {
+      if (!active) return;
+      setSession(current);
+      setUser(current?.user ?? null);
+      setLoading(false);
+    };
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+      (_, current) => {
+        receivedEvent = true;
+        apply(current);
       }
     );
 
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
+    // An older session lookup must never undo a newer sign-out or account change.
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!receivedEvent) apply(error ? null : data.session);
+    }).catch(() => {
+      if (!receivedEvent) apply(null);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signOut = async () => {

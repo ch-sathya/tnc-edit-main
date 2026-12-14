@@ -245,7 +245,12 @@ def workspaces(page):
     page.get_by_text('Demo workspace', exact=True).first.wait_for()
     page.get_by_text('sample.js', exact=True).first.wait_for()
     page.locator('.monaco-editor .view-lines').first.wait_for()
-    print('Project, denied membership, failed file load and room retry passed', flush=True)
+    mode['room'] = 'private'
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.get_by_text('Your room membership has ended.', exact=True).wait_for()
+    expect(page.locator('.monaco-editor')).to_have_count(0)
+    assert ('collaboration_files', 'PATCH') not in requests
+    print('Project, revoked access, denied membership, failed file load and room retry passed', flush=True)
     for tab, code, result in [('Output', 'console.log("hello fixture")', 'hello fixture'),
                               ('Errors', 'throw new Error("fixture failure")', 'fixture failure')]:
         mode['code'] = code
@@ -255,6 +260,63 @@ def workspaces(page):
         expect(page.get_by_role('tabpanel')).to_contain_text(result)
     page.unroute('**/rest/v1/**')
     print('Snippet output and error tabs passed', flush=True)
+
+
+OTHER = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
+stamp = '2026-01-01T00:00:00Z'
+sent = []
+
+
+def social(route):
+    req = route.request
+    parsed = urlparse(req.url)
+    table = parsed.path.split('/')[-1]
+    params = parse_qs(parsed.query)
+    if table == 'community_groups':
+        return route.fulfill(json=[dict(id='g1', name='Example Collective', description='Local fixture', created_by=OTHER, created_at=stamp, is_private=False)])
+    if table == 'user_connections' and params.get('status') != ['eq.pending']:
+        return route.fulfill(json=[dict(id='c1', requester_id=OWNER, addressee_id=OTHER, status='accepted', created_at=stamp)])
+    if table == 'profiles' and OTHER in params.get('user_id', [''])[0]:
+        return route.fulfill(json=[dict(PROFILE, user_id=OTHER, username='friend', display_name='Example Friend')])
+    if table == 'direct_messages':
+        if req.method == 'POST':
+            assert req.post_data_json == dict(sender_id=OWNER, receiver_id=OTHER, content='Test reply')
+            sent.append(req.post_data_json)
+            if len(sent) == 1:
+                return route.fulfill(status=403, json={'message': 'hidden'})
+            return route.fulfill(json=dict(req.post_data_json, id='dm2', read=False, created_at=stamp))
+        if req.method == 'PATCH':
+            assert params['receiver_id'] == ['eq.'+OWNER] and params['sender_id'] == ['eq.'+OTHER]
+            return route.fulfill(status=204)
+        return route.fulfill(json=[dict(id='dm1', sender_id=OTHER, receiver_id=OWNER, content='Example greeting', read=True, created_at=stamp)])
+    return respond(route)
+
+
+def community(page):
+    page.route('**/rest/v1/**', social)
+    page.goto(BASE + '/community')
+    group = page.get_by_role('button', name='Join group Example Collective')
+    group.wait_for()
+    search = page.get_by_placeholder('Search communities')
+    search.fill('Unrelated')
+    expect(group).to_have_count(0)
+    search.fill('Collective')
+    group.wait_for()
+    print('Community filtering passed', flush=True)
+    page.goto(BASE + '/connections')
+    page.get_by_role('button', name='Message', exact=True).click()
+    page.get_by_text('Example greeting', exact=True).wait_for()
+    field = page.get_by_placeholder('Type a message...')
+    field.fill('Test reply')
+    field.press('Enter')
+    page.get_by_text('Failed to send message', exact=True).first.wait_for()
+    expect(field).to_have_value('Test reply')
+    field.press('Enter')
+    expect(field).to_have_value('')
+    expect(page.get_by_text('Test reply', exact=True)).to_have_count(1)
+    assert len(sent) == 2
+    page.unroute('**/rest/v1/**')
+    print('Group search and rejected message retry passed', flush=True)
 
 
 with sync_playwright() as pw:
@@ -271,6 +333,7 @@ with sync_playwright() as pw:
     inbox(page)
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.unroute('**/rest/v1/notifications?*')
+    community(page)
     workspaces(page)
     inspect(page)
     assert not errors, errors

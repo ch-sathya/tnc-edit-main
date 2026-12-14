@@ -138,6 +138,7 @@ const CollaborationRoom = () => {
   const [files, setFiles] = useState<RoomFile[]>([]);
   const [openFiles, setOpenFiles] = useState<RoomFile[]>([]);
   const [activeFile, setActiveFile] = useState<RoomFile | null>(null);
+  const access = useRef<AbortController | null>(null);
   const [isParticipant, setIsParticipant] = useState(false);
   const [roomFailure, setRoomFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -183,6 +184,7 @@ const CollaborationRoom = () => {
 
   // Conflict-free collaborative editing + live cursors for the active file
   const { status: syncStatus, peers: collaborators, save: saveSnapshot, hasUnsyncedChanges } = useYjsCollaboration({
+    accessSignal: access.current?.signal,
     roomId: isParticipant ? roomId : undefined,
     fileId: activeFile?.id,
     initialContent: activeFile?.content ?? '',
@@ -370,6 +372,7 @@ const CollaborationRoom = () => {
           setOpenFiles([f]);
           setActiveFile(f);
         }
+        access.current = new AbortController();
         setRoom(roomData);
         setIsParticipant(true);
       } catch {
@@ -464,35 +467,68 @@ const CollaborationRoom = () => {
       })
       .subscribe();
 
-    // Participant changes
+    // A removal event may be missed while a tab is offline or hidden.
+    const controller = access.current;
+    let active = true;
+    let generation = 0;
+    const revoke = () => {
+      if (!active) return;
+      controller?.abort();
+      setIsParticipant(false);
+      setRoom(null);
+      setActiveFile(null);
+      setEditorInstance(null);
+      setFiles([]);
+      setOpenFiles([]);
+      setParticipants([]);
+      setRoomFailure('Your room membership has ended.');
+    };
+    const refreshMembers = async (full = false) => {
+      const current = ++generation;
+      const valid = () => active && !controller?.signal.aborted && current === generation;
+      const query = supabase.from('room_participants').select('*').eq('room_id', roomId);
+      if (!full) query.eq('user_id', user.id);
+      const { data, error } = await query;
+      if (!valid()) return;
+      if (error) {
+        if (error.code === '42501') revoke();
+        return;
+      }
+      if (!data?.some(member => member.user_id === user.id)) {
+        revoke();
+        return;
+      }
+      if (!full) return;
+      const { data: profiles } = await supabase.from('profiles')
+        .select('user_id, username, display_name, avatar_url')
+        .in('user_id', data.map(member => member.user_id));
+      if (valid()) setParticipants(data.map(member => ({
+        ...member, profile: profiles?.find(profile => profile.user_id === member.user_id),
+      })) as Participant[]);
+    };
+    const checkAccess = () => { void refreshMembers(); };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || (session && session.user.id !== user.id)) revoke();
+    });
+    window.addEventListener('online', checkAccess);
+    window.addEventListener('focus', checkAccess);
+    const timer = window.setInterval(checkAccess, 30000);
     const participantsChannel = supabase
       .channel(`room-participants-${roomId}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'room_participants',
         filter: `room_id=eq.${roomId}`,
-      }, async () => {
-        const { data } = await supabase
-          .from('room_participants').select('*').eq('room_id', roomId);
-        if (data && !data.some(member => member.user_id === user.id)) {
-          setIsParticipant(false);
-          setRoom(null);
-          setRoomFailure('Your room membership has ended.');
-          return;
-        }
-        if (data) {
-          const userIds = data.map(p => p.user_id);
-          const { data: profiles } = await supabase
-            .from('profiles')
-            .select('user_id, username, display_name, avatar_url')
-            .in('user_id', userIds);
-          setParticipants(data.map(p => ({
-            ...p, profile: profiles?.find(prof => prof.user_id === p.user_id),
-          })) as Participant[]);
-        }
-      })
-      .subscribe();
+      }, () => { void refreshMembers(true); })
+      .subscribe(state => {
+        if (state === 'SUBSCRIBED') void refreshMembers(true);
+      });
 
     return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('online', checkAccess);
+      window.removeEventListener('focus', checkAccess);
+      subscription.unsubscribe();
       presenceChannelRef.current = null;
       supabase.removeChannel(presenceChannel);
       supabase.removeChannel(filesChannel);
@@ -515,25 +551,33 @@ const CollaborationRoom = () => {
   }, [user, userName, activeFile?.name]);
 
   // ─── Actions ────────────────────────────────────────
+  const blockOfflineSwitch = useCallback(() => {
+    if (!hasUnsyncedChanges || syncStatus !== 'offline') return false;
+    toast({ title: 'Reconnect before switching files to keep unsaved edits.' });
+    return true;
+  }, [hasUnsyncedChanges, syncStatus, toast]);
+
   const handleFileSelect = useCallback((file: RoomFile) => {
     if (file.isFolder) {
       setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isOpen: !f.isOpen } : f));
       return;
     }
+    if (blockOfflineSwitch()) return;
     if (!openFiles.some(f => f.id === file.id)) {
       setOpenFiles(prev => [...prev, file]);
     }
     setActiveFile(file);
-  }, [openFiles]);
+  }, [openFiles, blockOfflineSwitch]);
 
   const handleFileClose = useCallback((fileId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (activeFile?.id === fileId && blockOfflineSwitch()) return;
     setOpenFiles(prev => prev.filter(f => f.id !== fileId));
     if (activeFile?.id === fileId) {
       const remaining = openFiles.filter(f => f.id !== fileId);
       setActiveFile(remaining.length > 0 ? remaining[remaining.length - 1] : null);
     }
-  }, [activeFile, openFiles]);
+  }, [activeFile, openFiles, blockOfflineSwitch]);
 
   // Monaco changes are produced by the CRDT binding; persistence is handled by
   // useYjsCollaboration. Here we only mirror text locally and signal typing.
@@ -559,8 +603,7 @@ const CollaborationRoom = () => {
     try {
       if (!await saveSnapshot()) throw new Error('No file saved');
       toast({ title: "Saved", description: `${activeFile.name} saved` });
-    } catch (error) {
-      console.error('Failed to save collaboration file:', error);
+    } catch {
       toast({ title: "Error", description: "Save failed. Your local changes are still available to retry.", variant: "destructive" });
     }
     finally { setIsSaving(false); }
@@ -575,7 +618,7 @@ const CollaborationRoom = () => {
   }, [activeFile, syncStatus, hasUnsyncedChanges]);
 
   const handleCreateFile = useCallback(async () => {
-    if (!newFileName.trim() || !roomId || !user) return;
+    if (!newFileName.trim() || !roomId || !user || blockOfflineSwitch()) return;
     const language = getLanguageFromFileName(newFileName);
     try {
       const { data, error } = await supabase.from('collaboration_files')
@@ -590,7 +633,7 @@ const CollaborationRoom = () => {
       setNewFileName('');
       toast({ title: "Created", description: `${newFileName} created` });
     } catch { toast({ title: "Error", description: "Failed to create file", variant: "destructive" }); }
-  }, [newFileName, roomId, user, toast]);
+  }, [newFileName, roomId, user, toast, blockOfflineSwitch]);
 
   const handleDeleteFile = useCallback(async (fileId: string) => {
     try {
@@ -1016,7 +1059,7 @@ const CollaborationRoom = () => {
                               ? 'bg-[#1e1e1e] border-t-2 border-t-[#094771]'
                               : 'bg-[#2d2d2d] hover:bg-[#2a2d2e]'
                           )}
-                          onClick={() => setActiveFile(file)}>
+                          onClick={() => handleFileSelect(file)}>
                           {getFileIcon(file.name, false)}
                           <span className="text-gray-300">{file.name}</span>
                           {file.isDirty && <Circle className="h-1.5 w-1.5 fill-white text-white" />}
@@ -1162,7 +1205,7 @@ const CollaborationRoom = () => {
               : <Wifi className="h-3 w-3" />}
             <span>
               {syncStatus === 'connecting' && 'Connecting…'}
-              {syncStatus === 'synced' && 'Live'}
+              {syncStatus === 'synced' && (hasUnsyncedChanges ? 'Unsaved edits' : 'Live')}
               {syncStatus === 'saving' && 'Saving…'}
               {syncStatus === 'saved' && 'All changes saved'}
               {syncStatus === 'offline' && 'Reconnecting…'}
