@@ -1,3 +1,5 @@
+import { useBadgePreferences } from '@/hooks/useBadgePreferences';
+import { useRouteTab } from '@/hooks/useRouteTab';
 import { acceptsPassword, passwordHint } from '@/lib/passwordPolicy';
 import { ProfileVisibility } from '@/components/ProfileVisibility';
 import { informationLinks } from '@/config/information';
@@ -9,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   AlertDialog,
@@ -34,14 +35,12 @@ const Settings = () => {
   const { profile, refresh } = useProfile();
   const { resetTour } = useOnboardingTour();
   const { toast } = useToast();
+  const routeTab = useRouteTab(['account', 'notifications', 'privacy', 'appearance']);
   const navigate = useNavigate();
   
   const [loading, setLoading] = useState(false);
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [pushNotifications, setPushNotifications] = useState(true);
-  const [messageNotifications, setMessageNotifications] = useState(true);
-  const [roomInviteNotifications, setRoomInviteNotifications] = useState(true);
-  
+  const badges = useBadgePreferences(user?.id);
+
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
@@ -144,7 +143,7 @@ const Settings = () => {
         <div className="container mx-auto py-8 px-4 max-w-4xl">
           <h1 className="text-3xl font-bold text-foreground mb-8">Settings</h1>
 
-          <Tabs defaultValue="account" className="space-y-6">
+          <Tabs {...routeTab} className="space-y-6">
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="account" className="flex items-center gap-2">
                 <User className="h-4 w-4" />
@@ -242,68 +241,21 @@ const Settings = () => {
             <TabsContent value="notifications" className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Email Notifications</CardTitle>
-                  <CardDescription>Manage your email preferences</CardDescription>
+                  <CardTitle>Notification bell</CardTitle>
+                  <CardDescription>
+                    Choose which unread items count toward the bell badge for this account in this browser.
+                    All items stay in your inbox. Email alerts and browser push are unavailable.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Email Notifications</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Receive email notifications
-                      </p>
+                  {([['message', 'Messages'], ['room_invite', 'Room invites']] as const).map(([type, label]) => (
+                    <div key={type} className="flex items-center justify-between">
+                      <Label htmlFor={type}>{label}</Label>
+                      <Switch id={type} checked={badges.enabled(type)} disabled={!user}
+                        onCheckedChange={checked => badges.setEnabled(type, checked)} />
                     </div>
-                    <Switch
-                      checked={emailNotifications}
-                      onCheckedChange={setEmailNotifications}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Push Notifications</CardTitle>
-                  <CardDescription>Manage push notification preferences</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Push Notifications</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Enable push notifications in browser
-                      </p>
-                    </div>
-                    <Switch
-                      checked={pushNotifications}
-                      onCheckedChange={setPushNotifications}
-                    />
-                  </div>
-                  <Separator />
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Messages</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Get notified when you receive messages
-                      </p>
-                    </div>
-                    <Switch
-                      checked={messageNotifications}
-                      onCheckedChange={setMessageNotifications}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Room Invites</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Get notified for collaboration room invites
-                      </p>
-                    </div>
-                    <Switch
-                      checked={roomInviteNotifications}
-                      onCheckedChange={setRoomInviteNotifications}
-                    />
-                  </div>
+                  ))}
+                  <Button variant="outline" onClick={() => navigate('/notifications')}>Open inbox</Button>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -349,19 +301,8 @@ const Settings = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Theme</CardTitle>
-                  <CardDescription>Customize the app appearance</CardDescription>
+                  <CardDescription>Dark mode is the only available theme in this beta.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label>Dark Mode</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Use dark theme (currently the default)
-                      </p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                </CardContent>
               </Card>
               <Card>
                 <CardHeader>

@@ -1,3 +1,4 @@
+import { useRouteTab } from '@/hooks/useRouteTab';
 import React, { useEffect, useState, useCallback, Suspense, lazy } from 'react';
 import Navigation from '@/components/Navigation';
 
@@ -87,6 +88,7 @@ const Portfolio = () => {
   const { user, loading: authLoading } = useAuth();
   const { profile, loading: profileLoading, refresh: refreshProfile } = useProfile();
   const { toast } = useToast();
+  const routeTab = useRouteTab(['projects', 'connections']);
   const navigate = useNavigate();
 
   
@@ -542,7 +544,7 @@ const Portfolio = () => {
             </section>
 
             {/* Content Tabs */}
-            <Tabs defaultValue="projects" className="w-full" data-tour="projects">
+            <Tabs {...routeTab} className="w-full" data-tour="projects">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="projects">Portfolio Work</TabsTrigger>
                 <TabsTrigger value="connections">Connections</TabsTrigger>

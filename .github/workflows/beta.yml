@@ -16,6 +16,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx tsc -p tsconfig.app.json --noEmit
       - run: npm run test:run
       - run: npm run test:project-files
       - run: npm run test:entitlements
@@ -30,3 +31,12 @@ jobs:
         run: |
           test -s dist/social.png
           node scripts/check-branding.mjs
+      - name: Check routes and inbox with isolated fixtures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qa"
+          "$RUNNER_TEMP/qa/bin/pip" install playwright==1.62.0
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 3000 --strictPort &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ -o /dev/null
+          "$RUNNER_TEMP/qa/bin/python" scripts/check-routes.py

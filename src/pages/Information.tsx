@@ -59,7 +59,7 @@ export function Cookies() {
       'Supabase stores session information in browser storage so you can stay signed in across visits. Sessions can expire, refresh or end when you sign out. The sidebar component may set a preference cookie for up to seven days.',
     ] },
     { heading: 'Search and editor data', body: [
-      'Search remembers up to five selected results for this browser tab. You can clear them from the search dialog. Some editor tools use local storage for bookmarks, recent files or pending edits. Local storage can remain until removed.',
+      'Bell badge preferences are saved per account in local storage until reset or cleared. Search remembers up to five selected results for this browser tab. You can clear them from the search dialog. Some editor tools use local storage for bookmarks, recent files or pending edits. Local storage can remain until removed.',
     ] },
     { heading: 'Other services', body: [
       'The app does not set advertising cookies. Hosts and embedded services may use their own storage for delivery or security. External links open under the destination site’s policies.',

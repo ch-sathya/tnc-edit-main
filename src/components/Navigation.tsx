@@ -67,7 +67,7 @@ const Navigation: React.FC = () => {
               })}
             </div>
           </div>
-          {user && <NotificationBell />}
+          {user && <NotificationBell key={user.id} />}
           <ProfileDropdown />
         </div>
       </div>

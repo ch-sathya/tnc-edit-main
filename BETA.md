@@ -45,3 +45,7 @@ For a short demo, show two browser windows editing one snippet, run the code, th
 The sign-in page accepts an internal destination in the redirect query parameter. Allow the beta origin's /auth route including return queries in the Supabase redirect settings and verify this with a real confirmation email before release. For signed-out sessions, check /portfolio, /settings, /connections, /notifications, /collaborate, a room and an editor. Each should land on sign-in and resume at the original path after authentication. Keep /collaborate/join public so a visitor can enter a code before signing in.
 
 Run `npm run test:project-files` to apply the migration to a disposable PostgreSQL instance in memory. It creates synthetic anonymous and authenticated roles and a minimal projects table. The check verifies file privacy between two owners, path uniqueness and deletion behavior. It cannot certify deployed grants or existing production data.
+
+## Isolated route checks
+
+Run `npx tsc -p tsconfig.app.json --noEmit` and build the frontend. Start `npm run preview -- --host 127.0.0.1 --port 3000 --strictPort`. From the repository root in another terminal, use Python 3 with Playwright 1.62.0 and Chromium or Google Chrome on PATH. Run `python3 scripts/check-routes.py`. Set PREVIEW_PORT to use a different local port. The script opens a fresh browser, intercepts external calls and supplies synthetic responses. It never needs a staging password. See the Beta checks workflow for reproducible setup.

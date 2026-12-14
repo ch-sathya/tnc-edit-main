@@ -1,10 +1,10 @@
+import { useBadgePreferences } from '@/hooks/useBadgePreferences';
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -14,41 +14,29 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatDistanceToNow } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 
-interface Notification {
-  id: string;
-  type: string;
-  title: string;
-  message: string | null;
-  data: any;
-  read: boolean;
+import { useQueryClient } from '@tanstack/react-query';
+import { notificationKey, useNotifications } from '@/hooks/useNotifications';
+
+interface PendingRequest {
   created_at: string;
+  id: string;
+  profile: { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null };
 }
 
 export const NotificationBell: React.FC = () => {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+  const client = useQueryClient();
+  const badges = useBadgePreferences(user?.id);
+  const { notifications, unreadCount, markAllAsRead, markAsRead,
+    deleteNotification, failed, loading, retry } = useNotifications(user?.id);
+  const [pendingRequests, setPendingRequests] = useState<PendingRequest[]>([]);
   const [processingRequest, setProcessingRequest] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
 
-    const fetchNotifications = async () => {
-      const { data } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(20);
-
-      if (data) {
-        setNotifications(data);
-        setUnreadCount(data.filter((n) => !n.read).length);
-      }
-    };
-
+    let active = true;
     const fetchPendingRequests = async () => {
       // Fetch pending connection requests where user is the addressee
       const { data: requests } = await supabase
@@ -75,13 +63,12 @@ export const NotificationBell: React.FC = () => {
           }
         }));
 
-        setPendingRequests(requestsWithProfiles);
+        if (active) setPendingRequests(requestsWithProfiles);
       } else {
-        setPendingRequests([]);
+        if (active) setPendingRequests([]);
       }
     };
 
-    fetchNotifications();
     fetchPendingRequests();
 
     // Subscribe to realtime notifications
@@ -95,11 +82,7 @@ export const NotificationBell: React.FC = () => {
           table: 'notifications',
           filter: `user_id=eq.${user.id}`,
         },
-        (payload) => {
-          const newNotification = payload.new as Notification;
-          setNotifications((prev) => [newNotification, ...prev.slice(0, 19)]);
-          setUnreadCount((prev) => prev + 1);
-        }
+        () => void client.invalidateQueries({ queryKey: notificationKey(user.id) })
       )
       .subscribe();
 
@@ -143,12 +126,14 @@ export const NotificationBell: React.FC = () => {
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(notifChannel);
       supabase.removeChannel(connChannel);
     };
-  }, [user]);
+  }, [client, user]);
 
   const handleConnectionAction = async (requestId: string, action: 'accept' | 'decline') => {
+    if (!user) return;
     try {
       setProcessingRequest(requestId);
       
@@ -156,7 +141,10 @@ export const NotificationBell: React.FC = () => {
         const { error } = await supabase
           .from('user_connections')
           .update({ status: 'accepted', updated_at: new Date().toISOString() })
-          .eq('id', requestId);
+          .eq('id', requestId)
+          .eq('addressee_id', user.id)
+          .eq('status', 'pending')
+          .select('id').single();
 
         if (error) throw error;
 
@@ -168,7 +156,10 @@ export const NotificationBell: React.FC = () => {
         const { error } = await supabase
           .from('user_connections')
           .delete()
-          .eq('id', requestId);
+          .eq('id', requestId)
+          .eq('addressee_id', user.id)
+          .eq('status', 'pending')
+          .select('id').single();
 
         if (error) throw error;
 
@@ -179,8 +170,7 @@ export const NotificationBell: React.FC = () => {
       }
 
       setPendingRequests(prev => prev.filter(r => r.id !== requestId));
-    } catch (error) {
-      console.error('Error handling connection:', error);
+    } catch {
       toast({
         title: "Error",
         description: "Failed to process request",
@@ -189,34 +179,6 @@ export const NotificationBell: React.FC = () => {
     } finally {
       setProcessingRequest(null);
     }
-  };
-
-  const markAsRead = async (id: string) => {
-    await supabase
-      .from('notifications')
-      .update({ read: true })
-      .eq('id', id);
-
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
-  };
-
-  const markAllAsRead = async () => {
-    await supabase
-      .from('notifications')
-      .update({ read: true })
-      .eq('user_id', user?.id)
-      .eq('read', false);
-
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    setUnreadCount(0);
-  };
-
-  const deleteNotification = async (id: string) => {
-    await supabase.from('notifications').delete().eq('id', id);
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
   const getIcon = (type: string) => {
@@ -234,7 +196,9 @@ export const NotificationBell: React.FC = () => {
     }
   };
 
-  const totalUnread = unreadCount + pendingRequests.length;
+  const totalUnread = pendingRequests.length + notifications.filter(
+    item => !item.read && badges.enabled(item.type)
+  ).length;
 
   return (
     <DropdownMenu>
@@ -292,6 +256,7 @@ export const NotificationBell: React.FC = () => {
                     <Button
                       size="sm"
                       className="flex-1 h-7"
+                      aria-label="Accept request"
                       onClick={() => handleConnectionAction(request.id, 'accept')}
                       disabled={processingRequest === request.id}
                     >
@@ -302,6 +267,7 @@ export const NotificationBell: React.FC = () => {
                       size="sm"
                       variant="outline"
                       className="flex-1 h-7"
+                      aria-label="Decline request"
                       onClick={() => handleConnectionAction(request.id, 'decline')}
                       disabled={processingRequest === request.id}
                     >
@@ -315,7 +281,14 @@ export const NotificationBell: React.FC = () => {
           )}
 
           {/* Regular Notifications */}
-          {notifications.length === 0 && pendingRequests.length === 0 ? (
+          {failed ? (
+            <div role="alert" className="p-4">
+              Could not load notifications.
+              <Button variant="ghost" onClick={retry}>Try again</Button>
+            </div>
+          ) : loading ? (
+            <div role="status" className="p-4">Loading notifications…</div>
+          ) : notifications.length === 0 && pendingRequests.length === 0 ? (
             <div className="p-4 text-center text-muted-foreground">
               No notifications yet
             </div>
@@ -332,7 +305,7 @@ export const NotificationBell: React.FC = () => {
                   className={`flex items-start gap-3 p-3 cursor-pointer ${
                     !notification.read ? 'bg-secondary/50' : ''
                   }`}
-                  onClick={() => markAsRead(notification.id)}
+                  onClick={() => !notification.read && markAsRead(notification.id)}
                 >
                   <div className="mt-0.5 text-muted-foreground">
                     {getIcon(notification.type)}
@@ -355,6 +328,7 @@ export const NotificationBell: React.FC = () => {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label="Delete notification"
                     className="h-6 w-6 shrink-0"
                     onClick={(e) => {
                       e.stopPropagation();

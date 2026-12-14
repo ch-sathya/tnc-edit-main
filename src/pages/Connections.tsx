@@ -1,3 +1,4 @@
+import { useRouteTab } from '@/hooks/useRouteTab';
 import React, { useState, useEffect } from 'react';
 import Navigation from '@/components/Navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,6 +29,7 @@ interface Connection {
 }
 
 const Connections = () => {
+  const routeTab = useRouteTab(['connections', 'requests', 'sent']);
   const { toast } = useToast();
   const { user, loading: authLoading } = useAuth();
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -285,7 +287,7 @@ const Connections = () => {
             </Button>
           </div>
 
-          <Tabs defaultValue="connections" className="w-full">
+          <Tabs {...routeTab} className="w-full">
             <TabsList className="grid w-full grid-cols-3 mb-6">
               <TabsTrigger value="connections" className="gap-2">
                 <Users className="h-4 w-4" />

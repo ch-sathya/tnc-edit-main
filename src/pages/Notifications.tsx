@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React from 'react';
+import { useRouteTab } from '@/hooks/useRouteTab';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,114 +19,16 @@ import {
   Users,
   Info
 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { useNotifications } from '@/hooks/useNotifications';
 import { useAuth } from '@/hooks/useAuth';
-import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 
-interface Notification {
-  id: string;
-  type: string;
-  title: string;
-  message: string | null;
-  read: boolean;
-  created_at: string;
-  data: any;
-}
-
 const Notifications: React.FC = () => {
-  const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
-  const { toast } = useToast();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
-
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchNotifications = async () => {
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) {
-        console.error('Error fetching notifications:', error);
-      } else {
-        setNotifications(data || []);
-      }
-      setLoading(false);
-    };
-
-    fetchNotifications();
-
-    // Subscribe to new notifications
-    const channel = supabase
-      .channel('notifications_page')
-      .on('postgres_changes', 
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
-        (payload) => {
-          setNotifications(prev => [payload.new as Notification, ...prev]);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user]);
-
-  const markAsRead = async (id: string) => {
-    const { error } = await supabase
-      .from('notifications')
-      .update({ read: true })
-      .eq('id', id);
-
-    if (!error) {
-      setNotifications(prev => 
-        prev.map(n => n.id === id ? { ...n, read: true } : n)
-      );
-    }
-  };
-
-  const markAllAsRead = async () => {
-    const { error } = await supabase
-      .from('notifications')
-      .update({ read: true })
-      .eq('user_id', user?.id)
-      .eq('read', false);
-
-    if (!error) {
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      toast({ title: 'All notifications marked as read' });
-    }
-  };
-
-  const deleteNotification = async (id: string) => {
-    const { error } = await supabase
-      .from('notifications')
-      .delete()
-      .eq('id', id);
-
-    if (!error) {
-      setNotifications(prev => prev.filter(n => n.id !== id));
-    }
-  };
-
-  const clearAll = async () => {
-    const { error } = await supabase
-      .from('notifications')
-      .delete()
-      .eq('user_id', user?.id);
-
-    if (!error) {
-      setNotifications([]);
-      toast({ title: 'All notifications cleared' });
-    }
-  };
+  const routeTab = useRouteTab(['all', 'unread']);
+  const filter = routeTab.value;
+  const { notifications, loading, failed, retry, markAsRead, markAllAsRead,
+    deleteNotification, clearAll, unreadCount } = useNotifications(user?.id);
 
   const getIcon = (type: string) => {
     switch (type) {
@@ -160,7 +62,7 @@ const Notifications: React.FC = () => {
     ? notifications.filter(n => !n.read)
     : notifications;
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+
 
   return (
     <div className="min-h-screen bg-transparent flex flex-col">
@@ -169,7 +71,7 @@ const Notifications: React.FC = () => {
       <main className="flex-1 py-8 px-4">
         <div className="max-w-4xl mx-auto">
           {/* Header */}
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
             <div>
               <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
                 <Bell className="h-8 w-8" />
@@ -179,7 +81,7 @@ const Notifications: React.FC = () => {
                 )}
               </h1>
               <p className="text-muted-foreground mt-1">
-                Stay updated with your latest activity
+                Showing up to 50 recent notifications
               </p>
             </div>
             <div className="flex gap-2">
@@ -190,7 +92,9 @@ const Notifications: React.FC = () => {
                 </Button>
               )}
               {notifications.length > 0 && (
-                <Button variant="outline" size="sm" onClick={clearAll}>
+                <Button variant="outline" size="sm" onClick={() => {
+                  if (window.confirm('Delete all notifications, including older ones?')) void clearAll();
+                }}>
                   <Trash2 className="h-4 w-4 mr-2" />
                   Clear all
                 </Button>
@@ -199,7 +103,7 @@ const Notifications: React.FC = () => {
           </div>
 
           {/* Tabs */}
-          <Tabs value={filter} onValueChange={(v) => setFilter(v as 'all' | 'unread')}>
+          <Tabs {...routeTab}>
             <TabsList className="mb-4">
               <TabsTrigger value="all">All ({notifications.length})</TabsTrigger>
               <TabsTrigger value="unread">Unread ({unreadCount})</TabsTrigger>
@@ -208,8 +112,13 @@ const Notifications: React.FC = () => {
             <TabsContent value={filter}>
               <Card>
                 <CardContent className="p-0">
-                  {loading ? (
-                    <div className="p-4 space-y-4">
+                  {failed ? (
+                    <div role="alert" className="p-6 text-center">
+                      <p>Could not load notifications.</p>
+                      <Button variant="outline" onClick={retry}>Try again</Button>
+                    </div>
+                  ) : loading ? (
+                    <div role="status" aria-label="Loading notifications" className="p-4 space-y-4">
                       {[1, 2, 3, 4, 5].map((i) => (
                         <div key={i} className="flex items-start gap-3">
                           <Skeleton className="h-10 w-10 rounded-full" />
@@ -232,8 +141,8 @@ const Notifications: React.FC = () => {
                           <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center shrink-0">
                             {getIcon(notification.type)}
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
                               <div>
                                 <p className={`text-sm ${!notification.read ? 'font-semibold' : ''} text-foreground`}>
                                   {notification.title}
@@ -253,6 +162,7 @@ const Notifications: React.FC = () => {
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8"
+                                    aria-label="Mark as read"
                                     onClick={() => markAsRead(notification.id)}
                                   >
                                     <Check className="h-4 w-4" />
@@ -262,6 +172,7 @@ const Notifications: React.FC = () => {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                  aria-label="Delete notification"
                                   onClick={() => deleteNotification(notification.id)}
                                 >
                                   <Trash2 className="h-4 w-4" />

@@ -1,0 +1,210 @@
+"""Isolated browser checks. Run against the local preview with Python Playwright."""
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = 'http://127.0.0.1:' + str(int(os.getenv('PREVIEW_PORT', '3000')))
+OWNER = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'
+USER = dict(id=OWNER, email='test@example.invalid', role='authenticated',
+            user_metadata={}, app_metadata={})
+PROFILE = dict(user_id=OWNER, username='tester', display_name='Test Member',
+               is_username_set=True, is_public=True, skills=[])
+ROUTES = re.findall(r'<Route path="([^"]+)"', Path('src/App.tsx').read_text())
+TABS = {'/settings': ['account', 'notifications', 'privacy', 'appearance'],
+        '/connections': ['connections', 'requests', 'sent'],
+        '/portfolio': ['projects', 'connections'],
+        '/notifications': ['all', 'unread']}
+
+
+def respond(route):
+    request = route.request
+    if request.url.startswith(BASE + '/'):
+        return route.continue_()
+    path = urlparse(request.url).path
+    if path == '/auth/v1/token':
+        return route.fulfill(json=dict(access_token='unit.test.token', token_type='bearer',
+                                       expires_in=3600, expires_at=int(time.time()) + 3600,
+                                       refresh_token='mock', user=USER))
+    if path == '/auth/v1/user':
+        return route.fulfill(json=USER)
+    if path.startswith('/rest/v1/'):
+        rows = [PROFILE] if path.endswith('/profiles') else []
+        if 'vnd.pgrst.object' in request.headers.get('accept', ''):
+            if not rows:
+                return route.fulfill(status=406, json={'code': 'PGRST116', 'details': '0 rows'})
+            return route.fulfill(json=rows[0])
+        return route.fulfill(json=rows)
+    return route.abort()
+
+
+def login(page):
+    page.goto(BASE + '/settings?tab=privacy&source=qa#details')
+    page.locator('input[type=email]').first.fill(USER['email'])
+    page.locator('input[type=password]').first.fill('MockOnly123')
+    page.locator('button[type=submit]').first.click()
+    page.wait_for_url(BASE + '/settings?tab=privacy&source=qa#details')
+    expect(page.get_by_role('tab', name='Privacy')).to_have_attribute('aria-selected', 'true')
+    page.get_by_role('tab', name='Appearance').click()
+    assert parse_qs(urlparse(page.url).query) == {'tab': ['appearance'], 'source': ['qa']}
+    assert page.url.endswith('#details')
+    page.go_back()
+    expect(page.get_by_role('tab', name='Privacy')).to_have_attribute('aria-selected', 'true')
+
+
+def inspect(page):
+    for template in ROUTES:
+        path = re.sub(r':\w+', 'tester', template).replace('*', '/missing/path')
+        if path == '/tester':
+            path = '/@tester'
+        if path == '/auth':
+            continue
+        assert page.goto(BASE + path).status == 200
+        page.wait_for_function('''() => {
+          const text = document.body.innerText.trim();
+          return text.length > 18 && !/^(Checking your session|Loading editor)/.test(text)
+        }''')
+        if template == '/dashboard':
+            page.wait_for_url(BASE + '/portfolio')
+        if template == '/vibe-code':
+            page.wait_for_url(BASE + '/collaborate')
+        expected = {
+            '/editor/:projectId': 'Could not open your project files.',
+            '/collaborate/:roomId': 'Room not found',
+            '/news/:id': 'Article not found',
+            '/projects': 'No projects found',
+            '/snippet/:shortCode': 'Snippet Not Found',
+            '/pricing': 'Free during beta',
+            '*': 'Page not found',
+        }
+        if template in expected:
+            page.get_by_text(expected[template], exact=True).first.wait_for()
+        if template in TABS:
+            tabs = page.get_by_role('tab')
+            tabs.first.wait_for()
+            assert tabs.count() == len(TABS[template]), template
+            for index, tab in enumerate(tabs.all()):
+                tab.click()
+                expect(tab).to_have_attribute('aria-selected', 'true')
+                if index:
+                    assert parse_qs(urlparse(page.url).query)['tab'] == [TABS[template][index]]
+                panel = page.get_by_role('tabpanel').first
+                panel.wait_for()
+                if template == '/connections':
+                    empty = ['No connections yet', 'No pending requests', 'No sent requests']
+                    panel.get_by_text(empty[index], exact=True).wait_for()
+        print(template, urlparse(page.url).path, page.locator('body').inner_text()[:60].replace('\n',' '), flush=True)
+
+
+def inbox(page):
+    state = {'fail': True, 'reject': True}
+    example = dict(id='n1', type='message', user_id=OWNER, title='Test message',
+                 message='Synthetic inbox entry', read=False, created_at='2026-01-01T00:00:00Z')
+    rows = [example.copy()]
+    paused = []
+
+    def notifications(route):
+        request = route.request
+        params = parse_qs(urlparse(request.url).query)
+        assert params['user_id'] == ['eq.' + OWNER]
+        if state.get('hold'):
+            paused.append(route)
+            return
+        if state['fail']:
+            return route.fulfill(status=403, json={'message': 'internal test details'})
+        if request.method == 'GET':
+            return route.fulfill(json=rows)
+        if 'id' not in params:
+            changed = [{'id': row['id']} for row in rows]
+            if request.method == 'PATCH':
+                assert params['read'] == ['eq.false']
+                for row in rows:
+                    row['read'] = True
+            else:
+                assert request.method == 'DELETE'
+                rows.clear()
+            return route.fulfill(json=changed)
+        assert params['id'] == ['eq.n1']
+        if state['reject']:
+            return route.fulfill(json=[])
+        if request.method == 'PATCH':
+            assert request.post_data_json == {'read': True}
+            rows[0]['read'] = True
+        else:
+            assert request.method == 'DELETE'
+            rows.clear()
+        return route.fulfill(json=[{'id': 'n1'}])
+
+    page.route('**/rest/v1/notifications?*', notifications)
+    page.set_viewport_size({'width': 375, 'height': 810})
+    page.goto(BASE + '/notifications?tab=unread')
+    page.get_by_text('Could not load notifications.').wait_for()
+    assert 'internal test details' not in page.locator('body').inner_text()
+    state['fail'] = False
+    page.get_by_role('button', name='Try again').click()
+    page.get_by_text('Test message', exact=True).wait_for()
+    assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    button = page.get_by_role('button', name='Mark as read', exact=True)
+    button.click()
+    page.get_by_text('Could not update notifications.', exact=False).first.wait_for()
+    expect(button).to_be_visible()
+    page.goto(BASE + '/settings?tab=notifications')
+    toggle = page.get_by_role('switch', name='Messages')
+    toggle.click()
+    page.reload()
+    expect(toggle).to_have_attribute('aria-checked', 'false')
+    page.get_by_role('button', name='Open inbox').click()
+    page.get_by_text('Test message', exact=True).wait_for()
+    bell = page.get_by_role('button', name='Notifications', exact=True)
+    expect(bell).not_to_contain_text('1')
+    state['reject'] = False
+    page.get_by_role('tab', name='Unread (1)').click()
+    button.click()
+    page.get_by_text('No unread notifications', exact=True).wait_for()
+    page.get_by_role('tab', name='All (1)').click()
+    page.get_by_role('button', name='Delete notification').click()
+    page.get_by_text('No notifications yet', exact=True).wait_for()
+    assert not rows
+    rows.extend([example.copy(), dict(example, id='n2', type='room_invite')])
+    state['hold'] = True
+    with page.expect_request('**/rest/v1/notifications?*'):
+        page.reload(wait_until='domcontentloaded')
+    page.get_by_role('status', name='Loading notifications').wait_for()
+    state['hold'] = False
+    for route in paused:
+        route.fulfill(json=rows)
+    expect(bell).to_contain_text('1')
+    page.get_by_role('button', name='Mark all read').click()
+    page.get_by_role('tab', name='Unread (0)').wait_for()
+    clear = page.get_by_role('button', name='Clear all')
+    page.once('dialog', lambda dialog: dialog.dismiss())
+    clear.click()
+    assert len(rows) == 2
+    page.once('dialog', lambda dialog: dialog.accept())
+    clear.click()
+    page.get_by_text('No notifications yet', exact=True).wait_for()
+    assert not rows
+    print('Inbox loading, retry, rejected write, preferences, read, delete and bulk actions passed')
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
+    page = browser.new_page(reduced_motion='reduce', service_workers='block')
+    page.set_default_timeout(15000)
+    page.route('**/*', respond)
+    page.route_web_socket('**/*', lambda socket: None)
+    errors = []
+    page.on('pageerror', lambda error: errors.append((page.url, str(error))))
+
+    login(page)
+
+    inbox(page)
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.unroute('**/rest/v1/notifications?*')
+    inspect(page)
+    assert not errors, errors
+    browser.close()
