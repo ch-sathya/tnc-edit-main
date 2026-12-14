@@ -13,6 +13,22 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
+      name: "reuse-local-monaco",
+      enforce: "pre",
+      generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === "chunk" && chunk.moduleIds.some(id => id.includes("/monaco-editor/esm/vs/editor/"))) {
+            this.error("Monaco is already loaded from local assets. Check the y-monaco runtime bridge.");
+          }
+        }
+      },
+      resolveId(id, importer) {
+        if (id === "monaco-editor/esm/vs/editor/editor.api.js" && importer?.includes("/y-monaco/")) {
+          return path.resolve(import.meta.dirname, "src/lib/monacoRuntime.ts");
+        }
+      },
+    },
+    {
       name: "local-monaco",
       apply: "build",
       writeBundle({ dir }) {
@@ -49,5 +65,6 @@ export default defineConfig(({ mode }) => ({
   },
   optimizeDeps: {
     include: ["dompurify"],
+    exclude: ["y-monaco"],
   },
 }));

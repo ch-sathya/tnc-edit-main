@@ -142,3 +142,11 @@ Public review uses the existing client configuration. Publishing the frontend do
 The release checks now run concurrent PostgreSQL transactions and restore a synthetic backup. Local PostgreSQL 17.12 passed the four pending migrations, last-seat and last-use contention, duplicate joins, direct versus invited entry, rollback, competing AI credit reservations and competing file writes. The restored database retained synthetic records and access restrictions. The in-memory room checks and strict lint also passed.
 
 The public review frontend remains Build 20. This checkpoint changes test infrastructure only. No hosted database, customer records, deployment settings or secrets changed. A hosted staging rehearsal remains open.
+
+## Build 22 — 14 December 2026
+
+The collaboration route now uses the Monaco instance already loaded by the local editor. Vite rejects an additional bundled Monaco editor runtime. The production room chunk fell from 2,415,431 bytes to 161,382 bytes (93.3% smaller, before compression). The separate editor assets still load on demand. The main entry chunk remains above Vite's warning threshold.
+
+The mobile toolbar has two rows with named actions. Explorer and chat use the available width without unmounting the editor. File controls are keyboard accessible, the minimap is disabled on narrow screens and the viewport follows mobile browser height. Chromium fixtures check toolbar visibility at 320, 375 and 430 pixels, mobile file switching and chat, return to desktop and conflict recovery.
+
+Added an HTML policy restricting base URLs and embedded objects, an explicit referrer policy and a static header file for supporting hosts. Frame restrictions and MIME sniffing protection require real HTTP response headers. Verify the target separately before production sign-off. No Supabase changes.

@@ -373,6 +373,22 @@ def workspaces(page):
     page.goto(BASE + '/collaborate')
     page.get_by_role('button', name='Enter Room').first.click()
     page.wait_for_url(BASE + '/collaborate/demo')
+    page.set_viewport_size({'width': 375, 'height': 810})
+    files_button = page.get_by_role('button', name='Room files', exact=True)
+    expect(files_button).to_have_attribute('aria-expanded', 'false')
+    page.locator('.monaco-editor .view-lines').first.wait_for()
+    for width in [320, 375, 430]:
+        page.set_viewport_size({'width': width, 'height': 810})
+        for control in ['Room files', 'Room members', 'Share room', 'Room chat', 'Quick open',
+                        'Save file', 'Run code', 'Toggle terminal', 'Room settings']:
+            button = page.get_by_role('button', name=control, exact=True)
+            expect(button).to_be_in_viewport(ratio=0.99)
+            assert button.bounding_box()['height'] >= 40, control
+    page.set_viewport_size({'width': 375, 'height': 810})
+    files_button.click()
+    expect(page.get_by_text('Explorer', exact=True)).to_be_visible()
+    page.get_by_text('sample.js', exact=True).first.click()
+    expect(files_button).to_have_attribute('aria-expanded', 'false')
     page.get_by_role('button', name='Share room', exact=True).click()
     expect(page.get_by_label('Invitation code', exact=True)).to_have_value('00003333')
     page.get_by_role('dialog').get_by_role('button', name='Close', exact=True).click()
@@ -392,6 +408,8 @@ def workspaces(page):
     page.get_by_text('Offline reply', exact=True).wait_for()
     expect(page.get_by_text('Entry 101', exact=True)).to_have_count(1)
     field = page.get_by_label('Room message', exact=True)
+    expect(field).to_be_in_viewport(ratio=0.99)
+    assert field.bounding_box()['width'] > 240
     field.fill('Room draft')
     field.press('Enter')
     page.get_by_text('Message not sent', exact=True).first.wait_for()
@@ -402,8 +420,13 @@ def workspaces(page):
     assert attempts == [dict(user_id=OWNER, room_id='demo', content='Room draft')] * 2
     page.get_by_role('button', name='Room chat', exact=True).click()
     view = page.locator('.monaco-editor .view-lines').first
+    files_button.click()
     page.get_by_text('other.js', exact=True).first.click()
     expect(view).to_contain_text('other')
+    expect(files_button).to_have_attribute('aria-expanded', 'false')
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    expect(files_button).to_have_attribute('aria-expanded', 'true')
+    print('Mobile toolbar, files, room chat and desktop resize passed', flush=True)
     page.get_by_text('sample.js', exact=True).first.click()
     expect(view).to_contain_text('console')
     print('Active invitation, room chat retry and file round trip passed', flush=True)

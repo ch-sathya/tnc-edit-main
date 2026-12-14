@@ -1,3 +1,5 @@
+import { bindMonacoRuntime } from '@/lib/monacoRuntime';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useEditGuard } from '@/hooks/useEditGuard';
 import type { Tables } from '@/integrations/supabase/types';
 import { summarizePresence } from '@/lib/roomPresence';
@@ -150,7 +152,9 @@ const CollaborationRoom = () => {
   // UI state
   const [showNewFileDialog, setShowNewFileDialog] = useState(false);
   const [newFileName, setNewFileName] = useState('');
-  const [showSidebar, setShowSidebar] = useState(true);
+  const mobile = useIsMobile();
+  const [desktopSidebar, setDesktopSidebar] = useState(true);
+  const [mobileSidebar, setMobileSidebar] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
   const [stdinInput, setStdinInput] = useState('');
@@ -159,6 +163,15 @@ const CollaborationRoom = () => {
   const [showSearch, setShowSearch] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  const showSidebar = mobile ? mobileSidebar && !showChat : desktopSidebar;
+  const toggleSidebar = useCallback(() => {
+    if (mobile) {
+      setShowChat(false);
+      setMobileSidebar(!showSidebar);
+    } else {
+      setDesktopSidebar(value => !value);
+    }
+  }, [mobile, showSidebar]);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
@@ -269,6 +282,7 @@ const CollaborationRoom = () => {
   const selectedFileId = activeFile?.id;
   const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
+    bindMonacoRuntime(monaco);
     monacoRef.current = monaco;
     if (selectedFileId) setEditorInstance({ fileId: selectedFileId, editor });
 
@@ -568,7 +582,9 @@ const CollaborationRoom = () => {
       setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isOpen: !f.isOpen } : f));
       return;
     }
-    if (activeFile?.id === file.id || !await canLeaveFile()) return;
+    if (activeFile?.id !== file.id && !await canLeaveFile()) return;
+    setMobileSidebar(false);
+    if (activeFile?.id === file.id) return;
     if (!openFiles.some(f => f.id === file.id)) {
       setOpenFiles(prev => [...prev, file]);
     }
@@ -635,6 +651,7 @@ const CollaborationRoom = () => {
       setFiles(prev => [...prev, file]);
       setOpenFiles(prev => [...prev, file]);
       setActiveFile(file);
+      setMobileSidebar(false);
       setShowNewFileDialog(false);
       setNewFileName('');
       toast({ title: "Created", description: `${newFileName} created` });
@@ -713,11 +730,11 @@ const CollaborationRoom = () => {
       if (mod && e.key === 'p') { e.preventDefault(); setShowSearch(true); }
       if (mod && e.key === 'n') { e.preventDefault(); setShowNewFileDialog(true); }
       if (mod && e.key === '`') { e.preventDefault(); setShowTerminal(p => !p); }
-      if (mod && e.key === 'b') { e.preventDefault(); setShowSidebar(p => !p); }
+      if (mod && e.key === 'b') { e.preventDefault(); toggleSidebar(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleSaveFile]);
+  }, [handleSaveFile, toggleSidebar]);
 
   // ─── Derived state ─────────────────────────────────
   const isOwner = room?.created_by === user?.id;
@@ -752,37 +769,41 @@ const CollaborationRoom = () => {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#1e1e1e] text-white overflow-hidden">
+    <div className="h-dvh flex flex-col bg-[#1e1e1e] text-white overflow-hidden">
       {/* ─── Title Bar ───────────────────────────────── */}
-      <div className="h-12 bg-[#323233] border-b border-[#3c3c3c] flex items-center justify-between px-3 flex-shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="relative max-md:flex-col max-md:h-auto max-md:px-1.5 max-md:[&_button]:h-11 h-12 bg-[#323233] border-b border-[#3c3c3c] flex items-center justify-between px-3 flex-shrink-0">
+        <div className="flex items-center gap-2 max-md:w-full max-md:pr-16 max-md:gap-1">
           <Button variant="ghost" size="sm" onClick={async () => { if (await canLeaveFile()) navigate('/collaborate'); }}
             className="text-gray-300 hover:text-white hover:bg-[#464647] h-8">
             <ArrowLeft className="h-4 w-4 mr-1" /> Exit
           </Button>
           <div className="h-4 w-px bg-[#555]" />
-          <Button variant="ghost" size="sm" onClick={() => setShowSidebar(p => !p)}
+          <Button variant="ghost" size="sm" aria-label="Room files" aria-expanded={showSidebar} onClick={toggleSidebar}
             className="text-gray-400 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
             {showSidebar ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
           </Button>
-          <span className="font-semibold text-sm truncate max-w-[200px]">{room.name}</span>
+          <span className="font-semibold text-sm truncate max-w-[200px] min-w-0">{room.name}</span>
           {room.is_private && (
             <Badge variant="outline" className="text-[10px] border-amber-500/50 text-amber-400 h-5">Private</Badge>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 max-md:w-full max-md:justify-between max-md:gap-0 max-md:[&>button]:w-11 max-md:[&>div.h-4]:hidden">
           {/* Typing indicator */}
           {typingUsers.size > 0 && (
-            <span className="text-[11px] text-gray-400 animate-pulse mr-2">
+            <span className="text-[11px] text-gray-400 animate-pulse mr-2 max-lg:hidden">
               {Array.from(typingUsers).slice(0, 2).join(', ')} typing...
             </span>
           )}
 
           {/* Presence avatars */}
           <TooltipProvider>
-            <div className="flex items-center gap-1 mr-1">
-              <Button variant="ghost" size="sm" onClick={() => setShowParticipantsPanel(p => !p)}
+            <div className="flex items-center gap-1 mr-1 max-md:absolute max-md:top-0 max-md:right-0">
+              <Button variant="ghost" size="sm" aria-label="Room members" aria-expanded={showSidebar && showParticipantsPanel}
+                onClick={() => {
+                  if (!showSidebar) toggleSidebar();
+                  setShowParticipantsPanel(!showSidebar || !showParticipantsPanel);
+                }}
                 className={cn("h-8 px-2 text-gray-300 hover:text-white hover:bg-[#464647]", showParticipantsPanel && "bg-[#464647]")}>
                 <Users className="h-4 w-4 mr-1" />
                 <span className="text-xs">
@@ -792,7 +813,7 @@ const CollaborationRoom = () => {
                 </span>
               </Button>
 
-              <div className="flex -space-x-1.5 ml-1">
+              <div className="hidden lg:flex -space-x-1.5 ml-1">
                 {participants.slice(0, 5).map(p => {
                   const status = getParticipantStatus(p.user_id);
                   const name = p.profile?.display_name || p.profile?.username || 'U';
@@ -842,43 +863,43 @@ const CollaborationRoom = () => {
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Share Room</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label="Room chat" onClick={() => setShowChat(p => !p)}
+              <Button variant="ghost" size="sm" aria-label="Room chat" aria-expanded={showChat} onClick={() => { setMobileSidebar(false); setShowChat(p => !p); }}
                 className={cn("text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0", showChat && "bg-[#464647]")}>
                 <MessageSquare className="h-4 w-4" />
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Chat</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={() => setShowSearch(true)}
+              <Button variant="ghost" size="sm" aria-label="Quick open" onClick={() => setShowSearch(true)}
                 className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 <Search className="h-4 w-4" />
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Quick Open (⌘P)</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={handleSaveFile} disabled={!activeFile?.isDirty || isSaving}
+              <Button variant="ghost" size="sm" aria-label="Save file" onClick={handleSaveFile} disabled={!activeFile?.isDirty || isSaving}
                 className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Save (⌘S)</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={handleRunCode} disabled={!activeFile || isRunning}
+              <Button variant="ghost" size="sm" aria-label="Run code" onClick={handleRunCode} disabled={!activeFile || isRunning}
                 className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Run Code</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={() => setShowTerminal(p => !p)}
+              <Button variant="ghost" size="sm" aria-label="Toggle terminal" onClick={() => setShowTerminal(p => !p)}
                 className={cn("text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0", showTerminal && "bg-[#464647]")}>
                 <Terminal className="h-4 w-4" />
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Terminal (⌘`)</TooltipContent></Tooltip>
 
-            {activeFile && (
+            {activeFile && !mobile && (
               <Tooltip><TooltipTrigger asChild>
-                <Button variant="ghost" size="sm" onClick={handleDownloadFile}
+                <Button variant="ghost" size="sm" aria-label="Download file" onClick={handleDownloadFile}
                   className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                   <Download className="h-4 w-4" />
                 </Button>
@@ -889,11 +910,14 @@ const CollaborationRoom = () => {
           {/* Settings */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
+              <Button variant="ghost" size="sm" aria-label="Room settings" className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 <Settings className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-[#252526] border-[#555]">
+              {mobile && activeFile && <DropdownMenuItem onClick={handleDownloadFile}>
+                <Download className="h-4 w-4 mr-2" /> Download file
+              </DropdownMenuItem>}
               <DropdownMenuItem className="text-gray-300 hover:bg-[#094771] hover:text-white focus:bg-[#094771] focus:text-white" onClick={handleCopyRoomId}>
                 {copiedRoomId ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
                 Copy Room Link
@@ -916,15 +940,15 @@ const CollaborationRoom = () => {
 
       {/* ─── Main Content ────────────────────────────── */}
       <div className="flex-1 overflow-hidden">
-        <ResizablePanelGroup direction="horizontal">
+        <ResizablePanelGroup direction="horizontal" className="relative">
           {/* Sidebar */}
           {showSidebar && (
             <>
-              <ResizablePanel defaultSize={18} minSize={14} maxSize={28}>
+              <ResizablePanel defaultSize={18} minSize={14} maxSize={28} className="max-md:absolute max-md:inset-0 max-md:z-10 max-md:w-full">
                 <div className="h-full bg-[#252526] border-r border-[#3c3c3c] flex flex-col">
                   <div className="h-9 flex items-center justify-between px-3 border-b border-[#3c3c3c]">
                     <span className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">Explorer</span>
-                    <Button variant="ghost" size="icon" className="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#37373d]"
+                    <Button variant="ghost" size="icon" aria-label="New file" className="h-6 w-6 max-md:h-9 max-md:w-11 text-gray-400 hover:text-white hover:bg-[#37373d]"
                       onClick={() => setShowNewFileDialog(true)}>
                       <FilePlus className="h-3.5 w-3.5" />
                     </Button>
@@ -945,15 +969,18 @@ const CollaborationRoom = () => {
                             className={cn(
                               "flex items-center gap-1.5 px-3 py-[5px] cursor-pointer hover:bg-[#2a2d2e] group text-[13px]",
                               activeFile?.id === file.id && 'bg-[#37373d]'
-                            )}
-                            onClick={() => handleFileSelect(file)}>
-                            {getFileIcon(file.name, !!file.isFolder)}
-                            <span className="text-gray-300 flex-1 truncate">{file.name}</span>
+                            )}>
+                            <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left max-md:min-h-10"
+                              aria-current={activeFile?.id === file.id ? 'true' : undefined}
+                              onClick={() => handleFileSelect(file)}>
+                              {getFileIcon(file.name, !!file.isFolder)}
+                              <span className="text-gray-300 flex-1 truncate">{file.name}</span>
+                            </button>
                             {file.isDirty && <Circle className="h-2 w-2 fill-white text-white flex-shrink-0" />}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button variant="ghost" size="icon"
-                                  className="h-5 w-5 opacity-0 group-hover:opacity-100 text-gray-400 hover:text-white hover:bg-[#37373d]"
+                                  aria-label={`Options for ${file.name}`} className="h-5 w-5 max-md:h-9 max-md:w-10 md:opacity-0 focus:opacity-100 group-hover:opacity-100 text-gray-400 hover:text-white hover:bg-[#37373d]"
                                   onClick={e => e.stopPropagation()}>
                                   <MoreVertical className="h-3 w-3" />
                                 </Button>
@@ -1018,18 +1045,18 @@ const CollaborationRoom = () => {
                   )}
                 </div>
               </ResizablePanel>
-              <ResizableHandle className="w-[3px] bg-[#3c3c3c] hover:bg-[#094771] transition-colors" />
+              <ResizableHandle className="max-md:hidden w-[3px] bg-[#3c3c3c] hover:bg-[#094771] transition-colors" />
             </>
           )}
 
           {/* Editor Area */}
-          <ResizablePanel defaultSize={showSidebar ? 82 : 100}>
+          <ResizablePanel defaultSize={showSidebar ? 82 : 100} className={cn("max-md:!flex-none max-md:w-full", (showSidebar || showChat) && "max-md:invisible")}>
             <ResizablePanelGroup direction="vertical">
               <ResizablePanel defaultSize={showTerminal ? 70 : 100}>
                 <div className="h-full flex flex-col">
                   {/* Tabs */}
                   {openFiles.length > 0 && (
-                    <div className="h-[35px] bg-[#252526] flex items-center overflow-x-auto border-b border-[#3c3c3c] scrollbar-none">
+                    <div className="h-[35px] max-md:h-11 bg-[#252526] flex items-center overflow-x-auto border-b border-[#3c3c3c] scrollbar-none">
                       {openFiles.map(file => (
                         <div key={file.id}
                           className={cn(
@@ -1037,13 +1064,16 @@ const CollaborationRoom = () => {
                             activeFile?.id === file.id
                               ? 'bg-[#1e1e1e] border-t-2 border-t-[#094771]'
                               : 'bg-[#2d2d2d] hover:bg-[#2a2d2e]'
-                          )}
-                          onClick={() => handleFileSelect(file)}>
-                          {getFileIcon(file.name, false)}
-                          <span className="text-gray-300">{file.name}</span>
+                          )}>
+                          <button type="button" className="flex h-full items-center gap-1.5"
+                            aria-current={activeFile?.id === file.id ? 'true' : undefined}
+                            onClick={() => handleFileSelect(file)}>
+                            {getFileIcon(file.name, false)}
+                            <span className="text-gray-300">{file.name}</span>
+                          </button>
                           {file.isDirty && <Circle className="h-1.5 w-1.5 fill-white text-white" />}
                           <button
-                            className="ml-0.5 p-0.5 rounded hover:bg-[#3c3c3c] opacity-0 group-hover:opacity-100"
+                            aria-label={`Close ${file.name}`} className="ml-0.5 p-0.5 max-md:p-2 rounded hover:bg-[#3c3c3c] md:opacity-0 focus:opacity-100 group-hover:opacity-100"
                             onClick={e => handleFileClose(file.id, e)}>
                             <X className="h-3 w-3 text-gray-400" />
                           </button>
@@ -1065,10 +1095,10 @@ const CollaborationRoom = () => {
                         onMount={handleEditorMount}
                         theme="vs-dark"
                         options={{
-                          fontSize: 14,
+                          fontSize: mobile ? 16 : 14,
                           fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
                           fontLigatures: true,
-                          minimap: { enabled: true, scale: 2 },
+                          minimap: { enabled: !mobile, scale: 2 },
                           lineNumbers: 'on',
                           wordWrap: 'on',
                           automaticLayout: true,
@@ -1167,8 +1197,8 @@ const CollaborationRoom = () => {
           {/* Chat Panel */}
           {showChat && (
             <>
-              <ResizableHandle className="w-[3px] bg-[#3c3c3c] hover:bg-[#094771] transition-colors" />
-              <ResizablePanel defaultSize={22} minSize={18} maxSize={35}>
+              <ResizableHandle className="max-md:hidden w-[3px] bg-[#3c3c3c] hover:bg-[#094771] transition-colors" />
+              <ResizablePanel defaultSize={22} minSize={18} maxSize={35} className="max-md:absolute max-md:inset-0 max-md:z-10 max-md:w-full">
                 <RoomChat roomId={roomId || ''} isOpen={showChat} onClose={() => setShowChat(false)} />
               </ResizablePanel>
             </>
@@ -1210,7 +1240,7 @@ const CollaborationRoom = () => {
           <span>{activeFile?.language || 'No file'}</span>
           {activeFile && <span>Ln {editorCursorInfo.line}, Col {editorCursorInfo.col}</span>}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-3">
           {collaborators.length > 0 && (
             <div className="flex items-center gap-1">
               <Eye className="h-3 w-3" />

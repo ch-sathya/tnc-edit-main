@@ -182,7 +182,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
         <Button
           variant="ghost"
           size="icon"
-          className="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#37373d]"
+          className="h-6 w-6 max-md:h-10 max-md:w-11 text-gray-400 hover:text-white hover:bg-[#37373d]"
           aria-label="Close chat"
           onClick={onClose}
         >
@@ -258,7 +258,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
             aria-label="Room message"
             disabled={sending}
             placeholder="Type a message..."
-            className="flex-1 bg-[#1e1e1e] border-[#3c3c3c] text-gray-200 placeholder:text-gray-500"
+            className="flex-1 max-md:text-base min-w-0 bg-[#1e1e1e] border-[#3c3c3c] text-gray-200 placeholder:text-gray-500"
           />
           <Button
             size="icon"
