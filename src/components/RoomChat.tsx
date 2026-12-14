@@ -23,6 +23,16 @@ interface RoomMessage {
   };
 }
 
+const PAGE_SIZE = 100;
+function mergeMessages(current: RoomMessage[], incoming: RoomMessage[]) {
+  const byId = new Map(current.map(message => [message.id, message]));
+  for (const row of incoming) {
+    byId.set(row.id, { ...row, profile: row.profile ?? byId.get(row.id)?.profile });
+  }
+  return [...byId.values()].sort((a, b) =>
+    a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
 interface RoomChatProps {
   roomId: string;
   isOpen: boolean;
@@ -37,49 +47,21 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const [pages, setPages] = useState(1);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(value => value + 1);
+
   useEffect(() => {
     if (!roomId) return;
     let active = true;
     setMessages([]);
-
-    const fetchMessages = async () => {
-      const { data: messagesData, error } = await supabase
-        .from('room_messages')
-        .select('*')
-        .eq('room_id', roomId)
-        .order('created_at', { ascending: true })
-        .limit(100);
-
-      if (error) {
-        if (active) toast({ title: 'Unable to load room chat', description: 'Try reopening the chat in a moment.', variant: 'destructive' });
-        return;
-      }
-
-      if (messagesData && messagesData.length > 0) {
-        const userIds = [...new Set(messagesData.map(m => m.user_id))];
-        const { data: profiles } = await supabase
-          .from('profiles')
-          .select('user_id, display_name, username, avatar_url')
-          .in('user_id', userIds);
-
-        const messagesWithProfiles: RoomMessage[] = messagesData.map(msg => ({
-          ...msg,
-          profile: profiles?.find(p => p.user_id === msg.user_id),
-        }));
-        if (!active) return;
-        setMessages(current => {
-          const byId = new Map<string, RoomMessage>(messagesWithProfiles.map(message => [message.id, message]));
-          current.forEach(message => byId.set(message.id, message));
-          return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)) as RoomMessage[];
-        });
-      } else if (active) {
-        setMessages(current => [...current]);
-      }
-    };
-
-    fetchMessages();
-
-    // Always subscribe while mounted so messages don't get missed when panel is closed
+    setPages(1);
+    setMore(false);
+    setNewMessage('');
+    window.addEventListener('online', refresh);
     const channel = supabase
       .channel(`room-chat-${roomId}-${crypto.randomUUID()}`)
       .on(
@@ -93,45 +75,85 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
         async (payload) => {
           if (!active) return;
           const newMsg = payload.new as RoomMessage;
+          if (newMsg.room_id !== roomId) return;
           const { data: profile } = await supabase
             .from('profiles')
             .select('user_id, display_name, username, avatar_url')
             .eq('user_id', newMsg.user_id)
             .single();
 
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-            return [...prev, { ...newMsg, profile: profile ?? undefined }]
-              .sort((a, b) => a.created_at.localeCompare(b.created_at));
-          });
+          if (active) setMessages(prev => mergeMessages(prev, [{ ...newMsg, profile: profile ?? undefined }]));
         }
       )
-      .subscribe();
+      .subscribe(state => {
+        if (active && state === 'SUBSCRIBED') refresh();
+      });
 
     return () => {
       active = false;
+      window.removeEventListener('online', refresh);
       supabase.removeChannel(channel);
     };
-  }, [roomId, toast]);
+  }, [roomId]);
 
   useEffect(() => {
-    // Scroll to bottom on new messages
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const fetchMessages = async () => {
+      setLoading(true);
+      setFailed(false);
+      try {
+        // Rebuild the requested window on reconnect, including any missed inserts.
+        // Fetch one extra row to decide whether there is another page.
+        const rows: RoomMessage[] = [];
+        for (let offset = 0; offset < pages * PAGE_SIZE; offset += PAGE_SIZE) {
+          const { data, error } = await supabase.from('room_messages').select('*')
+            .eq('room_id', roomId)
+            .order('created_at', { ascending: false }).order('id', { ascending: false })
+            .range(offset, offset + PAGE_SIZE).abortSignal(signal);
+          if (signal.aborted) return;
+          if (error) throw error;
+          rows.push(...data.slice(0, PAGE_SIZE));
+          setMore(data.length > PAGE_SIZE);
+          if (data.length <= PAGE_SIZE) break;
+        }
+        const ids = [...new Set(rows.map(row => row.user_id))];
+        if (ids.length) {
+          const { data } = await supabase.from('profiles')
+            .select('user_id, display_name, username, avatar_url')
+            .in('user_id', ids).abortSignal(signal);
+          const profiles = new Map(data?.map(profile => [profile.user_id, profile]));
+          for (const row of rows) row.profile = profiles.get(row.user_id);
+        }
+        if (!signal.aborted) setMessages(current => mergeMessages(current, rows));
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    };
+    void fetchMessages();
+    return () => controller.abort();
+  }, [roomId, pages, revision]);
+
+  const latest = messages[messages.length - 1]?.id;
+  useEffect(() => {
+    const viewport = scrollRef.current?.querySelector('[data-radix-scroll-area-viewport]');
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, [latest]);
 
   const sendMessage = async () => {
     if (!newMessage.trim() || !user || sending) return;
 
     setSending(true);
     try {
-      const { error } = await supabase.from('room_messages').insert({
+      const { data, error } = await supabase.from('room_messages').insert({
         room_id: roomId,
         user_id: user.id,
         content: newMessage.trim(),
-      });
-      if (error) throw error;
+      }).select('*').single();
+      if (error || !data || data.room_id !== roomId || data.user_id !== user.id) throw new Error('Message not confirmed');
+      setMessages(current => mergeMessages(current, [data]));
       setNewMessage('');
     } catch {
       toast({ title: 'Message not sent', description: 'Your draft is still here. Please try again.', variant: 'destructive' });
@@ -161,6 +183,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
           variant="ghost"
           size="icon"
           className="h-6 w-6 text-gray-400 hover:text-white hover:bg-[#37373d]"
+          aria-label="Close chat"
           onClick={onClose}
         >
           <X className="h-4 w-4" />
@@ -170,14 +193,26 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
       {/* Messages */}
       <ScrollArea className="flex-1 p-3" ref={scrollRef}>
         <div className="space-y-3">
-          {messages.length === 0 ? (
+          {failed ? (
+            <div role="alert" className="text-sm text-gray-200">
+              Unable to load room chat.
+              <Button variant="ghost" onClick={refresh}>Retry chat</Button>
+            </div>
+          ) : loading ? (
+            <p role="status" className="text-sm text-gray-300">Loading messages…</p>
+          ) : more && (
+            <Button variant="ghost" size="sm" onClick={() => setPages(value => value + 1)}>
+              Load older messages
+            </Button>
+          )}
+          {!loading && !failed && messages.length === 0 ? (
             <p className="text-center text-gray-500 text-sm py-8">
               No messages yet. Start the conversation!
             </p>
           ) : (
             messages.map((message) => {
               const isOwn = message.user_id === user?.id;
-              const displayName = message.profile?.display_name || message.profile?.username || 'User';
+              const displayName = isOwn ? 'You' : message.profile?.display_name || message.profile?.username || 'User';
               
               return (
                 <div

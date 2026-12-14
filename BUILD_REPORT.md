@@ -92,3 +92,13 @@ The editor waits for a confirmed current revision before switching, closing, cre
 **Validation.** Build 14 passed the production build, TypeScript, branding, 234 tests across 30 suites, isolated join SQL checks and Chromium route suite. Browser cases include selecting a usable invitation among stale codes, expired join after a valid preview, chat retry, two-file round trip, attempted switch during conflict, local download and membership removal. The preview index matched dist. npm audit reported zero findings. ESLint still fails with 187 errors and 40 warnings. Bundle size warnings remain.
 
 **Next checkpoint.** Keep using isolated tests. Continue with room message history beyond 100 entries, missed messages after reconnect, notification delivery, and navigation during in-flight saves. Review invitation rate limiting and simultaneous joins with separate database sessions before release. Presence is informational. The client cannot enforce server permissions. Host controls, realtime authorization, staging database and production verification remain open.
+
+## Build 15 — 14 December 2026
+
+Build 14 passed [branch CI](https://github.com/ch-sathya/tnc-edit-main/actions/runs/49261039717). This checkpoint advances Phase 2 room chat and Phase 3 reconnect coverage. It remains local and uses synthetic data.
+
+Room chat now opens on the latest 100 messages, displays them chronologically and offers older history. It refreshes the requested pages when the browser comes online or the channel subscribes again. The client combines fetched rows, confirmed sends and incoming inserts by message ID. Failed history reads offer a retry. A confirmed send appears even without a realtime echo.
+
+The production build, branding check, TypeScript, 234 tests in 30 suites and isolated Chromium checks passed. The local preview served the compiled index. Browser checks cover retrying failed history reads, 101 messages, loading older history, a missed reply on reconnect, duplicate prevention and retrying a rejected send. Repository lint still reports 187 errors and 40 warnings. Bundle size warnings remain.
+
+Loading older history rereads the requested pages. A disconnect longer than that window may require loading more history. Next local checks cover notification delivery and navigation during in-flight saves. The release still needs independent multi-user realtime validation and database migration verification. No hosted deployment or database change was made.

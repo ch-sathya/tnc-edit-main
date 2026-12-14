@@ -195,6 +195,8 @@ def workspaces(page):
     mode = {'room': 'private', 'code': 'console.log("hello fixture")'}
     requests = []
     attempts = []
+    history = [dict(id=f'm{n:03}', room_id='demo', user_id=OWNER, content=f'Entry {n}',
+                    created_at='2026-01-01T00:00:00Z') for n in range(101, 0, -1)]
     file = dict(id='file1', name='sample.js', path='/sample.js',
                 content='console.log(42)', language='javascript')
 
@@ -203,11 +205,19 @@ def workspaces(page):
         table = urlparse(request.url).path.split('/')[-1]
         requests.append((table, request.method))
         room = mode['room']
+        if table == 'room_messages' and request.method == 'GET':
+            if mode.get('historyFail'):
+                return route.fulfill(status=403, json={'message': 'history unavailable'})
+            params = parse_qs(urlparse(request.url).query)
+            assert params['order'] == ['created_at.desc,id.desc']
+            start = int(params['offset'][0])
+            return route.fulfill(json=history[start:start + int(params['limit'][0])])
         if table == 'room_messages' and request.method == 'POST':
             attempts.append(request.post_data_json)
             if len(attempts) == 1:
                 return route.fulfill(status=403, json={'message': 'simulated rejection'})
-            return route.fulfill(status=201, body='')
+            return route.fulfill(status=201, json=dict(request.post_data_json,
+                id='reply', created_at='2026-02-01T00:00:00Z'))
         if table == 'room_invitations':
             return route.fulfill(json=[
                 dict(invite_code='00001111', expires_at='2000-01-01T00:00:00Z', max_uses=None, used_count=0),
@@ -269,8 +279,22 @@ def workspaces(page):
     page.locator('.monaco-editor .view-lines').first.wait_for()
     page.get_by_role('button', name='Share room', exact=True).click()
     expect(page.get_by_label('Invitation code', exact=True)).to_have_value('00003333')
-    page.keyboard.press('Escape')
+    page.get_by_role('dialog').get_by_role('button', name='Close', exact=True).click()
+    page.get_by_role('dialog').wait_for(state='hidden')
+    mode['historyFail'] = True
     page.get_by_role('button', name='Room chat', exact=True).click()
+    retry = page.get_by_role('button', name='Retry chat')
+    retry.wait_for()
+    mode['historyFail'] = False
+    retry.click()
+    page.get_by_text('Entry 101', exact=True).wait_for()
+    expect(page.get_by_text('Entry 1', exact=True)).to_have_count(0)
+    page.get_by_role('button', name='Load older messages').click()
+    page.get_by_text('Entry 1', exact=True).wait_for()
+    history.insert(0, dict(history[0], id='m102', content='Offline reply'))
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.get_by_text('Offline reply', exact=True).wait_for()
+    expect(page.get_by_text('Entry 101', exact=True)).to_have_count(1)
     field = page.get_by_label('Room message', exact=True)
     field.fill('Room draft')
     field.press('Enter')
@@ -278,6 +302,7 @@ def workspaces(page):
     expect(field).to_have_value('Room draft')
     field.press('Enter')
     expect(field).to_have_value('')
+    expect(page.get_by_text('Room draft', exact=True)).to_have_count(1)
     assert attempts == [dict(user_id=OWNER, room_id='demo', content='Room draft')] * 2
     page.get_by_role('button', name='Room chat', exact=True).click()
     view = page.locator('.monaco-editor .view-lines').first
