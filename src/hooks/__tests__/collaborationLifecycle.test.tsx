@@ -188,3 +188,20 @@ it('detects a lost update race and accepts an identical peer save without anothe
   expect(db.update).toHaveBeenCalledOnce();
   expect(a.result.current.hasUnsyncedChanges).toBe(false);
 });
+
+it('converges after alternating disconnects and duplicate reconnect events', () => {
+  const a = peer('a');
+  const b = peer('b');
+  act(() => vi.advanceTimersByTime(750));
+  for (const [offline, online] of [[a, b], [b, a]]) {
+    act(() => {
+      offline.channel.connect(false);
+      offline.model.text.insert(0, '<');
+      online.model.text.insert(online.model.text.length, '>');
+      offline.channel.connect(true);
+      offline.channel.connect(true);
+    });
+    expect(a.model.text.toString()).toBe(b.model.text.toString());
+  }
+  expect(a.model.text.toString()).toBe('<<base>>');
+});

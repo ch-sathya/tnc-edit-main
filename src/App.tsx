@@ -4,10 +4,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useEffect, Suspense, lazy } from "react";
 import { Loader2 } from "lucide-react";
-import { motion, MotionConfig } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import { TopLoadingBar } from "@/components/TopLoadingBar";
 import { NoiseOverlay, SmoothCursor } from "@/components/animations/FluidBackground";
 import { AmbientBackground } from "@/components/animations/AmbientBackground";
@@ -58,6 +58,7 @@ const PageLoader = () => (
 
 const AnimatedRoutes = () => {
   const location = useLocation();
+  const reduced = useReducedMotion();
 
   // Reset scroll on route change for clean transitions
   useEffect(() => {
@@ -66,13 +67,13 @@ const AnimatedRoutes = () => {
 
   return (
     <>
-      <TopLoadingBar />
+      {!reduced && <TopLoadingBar />}
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+        initial={reduced ? false : { opacity: 0, y: 12, filter: 'blur(6px)' }}
         animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
         exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="min-h-screen"
       >
         <Suspense fallback={<PageLoader />}>
@@ -121,6 +122,20 @@ const AnimatedRoutes = () => {
   );
 };
 
+const Site = () => {
+  const reduced = useReducedMotion();
+  return (
+    <>
+      {!reduced && <AmbientBackground />}
+      <NoiseOverlay />
+      {!reduced && <SmoothCursor />}
+      <ErrorBoundary><AnimatedRoutes /></ErrorBoundary>
+    </>
+  );
+};
+
+const router = createBrowserRouter([{ path: "*", element: <Site /> }]);
+
 const App = () => {
   useEffect(() => {
     document.documentElement.classList.add('dark');
@@ -132,12 +147,7 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
-          <AmbientBackground />
-          <NoiseOverlay />
-          <SmoothCursor />
-          <ErrorBoundary><AnimatedRoutes /></ErrorBoundary>
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </TooltipProvider>
     </QueryClientProvider>
     </MotionConfig>

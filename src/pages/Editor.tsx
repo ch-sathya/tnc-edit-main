@@ -1,3 +1,4 @@
+import { useEditGuard } from '@/hooks/useEditGuard';
 import { fileSaves } from '@/lib/fileSaves';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -62,6 +63,7 @@ const ProjectEditor = ({ userId }: { userId?: string }) => {
   const [isExecuting, setIsExecuting] = useState(false);
   
   const [saves] = useState(() => fileSaves());
+  useEditGuard(files.some(file => file.isModified));
   const savingCount = useRef(0);
   useEffect(() => () => saves.flush(), [saves]);
   useEffect(() => {

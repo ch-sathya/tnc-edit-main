@@ -88,6 +88,40 @@ try {
   assert.equal(success.status, 200);
   assert.equal((await success.json()).credits_remaining, 0);
   assert.equal(commits, 1);
+  const news = await load(import('../supabase/functions/fetch-news/index.ts'));
+  const secret = crypto.randomUUID();
+  const refresh = (token: string) => news(new Request('https://example.invalid', {
+    method: 'POST', headers: { 'x-news-secret': token },
+  }));
+  let stored = 0;
+  let requests = 0;
+  globalThis.fetch = async (input, options) => {
+    requests++;
+    const req = new Request(input, options);
+    const url = new URL(req.url);
+    if (url.pathname === '/rest/v1/news') {
+      const rows = await req.json();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].source_url, 'https://dev.to/story');
+      assert.equal(url.searchParams.get('on_conflict'), 'source_url');
+      stored++;
+      return new Response(null, { status: 201 });
+    }
+    if (url.hostname === 'dev.to') return Response.json([
+      { title: 'Example', url: 'https://dev.to/story' },
+      { title: 'Invalid', url: 'javascript:void(0)' },
+    ]);
+    if (url.hostname === 'hacker-news.firebaseio.com') return Response.json([]);
+    return new Response('<rss/>');
+  };
+  Deno.env.delete('NEWS_CRON_SECRET');
+  assert.equal((await refresh(secret)).status, 401);
+  Deno.env.set('NEWS_CRON_SECRET', secret);
+  assert.equal((await refresh('wrong')).status, 401);
+  assert.equal(requests, 0);
+  assert.equal((await refresh(secret)).status, 200);
+  assert.equal(stored, 1);
+  console.log('News scheduler authorization and synthetic ingestion passed.');
   console.log('Edge method, identity, error, quota, provider failure and success checks passed.');
 } finally {
   Deno.serve = originalServe;

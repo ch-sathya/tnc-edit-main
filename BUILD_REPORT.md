@@ -110,3 +110,13 @@ Phase 2 notification synchronization and Phase 3 recovery checks advanced. The b
 The pending notification publication migration passed twice on an isolated PGlite database with row security enabled. CI now includes that check. Chromium fixtures verified missed delivery, external read and deletion, plus Exit during a delayed file switch, the unload warning and local recovery after a conflicting save. The production build, branding, TypeScript, 234 tests in 30 suites and isolated route suite passed. The preview index matched dist. Targeted lint passed. Repository-wide lint debt remains.
 
 No hosted database or deployment changed. Real Supabase event delivery and simultaneous sessions remain unverified. Next local work covers browser history navigation during edits and recovery across independent collaboration clients.
+
+## Builds 17–18 — pre-release review, 14 December 2026
+
+Phase 3. Switched to React Router's data router to guard in-app navigation from dirty project and room editors. A simulated browser Back during a pending room save preserves edits when the user cancels. Two independent Yjs models converge after alternating disconnects and duplicate reconnects. Real browser sessions against a deployed backend are still outstanding.
+
+Phase 4. The existing fetch-news handler now requires a server secret and filters non-HTTPS story URLs. Its hourly GitHub workflow is opt-in. Isolated Deno checks verified rejection before outbound requests and valid synthetic ingestion. Browser refresh waits for query completion. A changed headline loaded and opened via keyboard. Scheduled runs have not been observed.
+
+Phases 5 and 6. Reduced-motion mode skips the ambient layer, cursor and route entrance animation. Pricing explains credit consumption and the free editing path. Checked the signed-in call to action at 375 and 1280 pixels. The beta has no checkout. Paid billing remains deferred and unverified.
+
+Review before Phase 7. The local test suite passed 235 tests. Dependency audit reported zero vulnerabilities. Bundle and repository lint findings remain. The local configuration has no public site URL. Staging evidence for migrations, RLS, realtime, email, recovery and monitoring is missing. Keep production on its existing revision.

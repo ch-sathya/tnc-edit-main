@@ -47,7 +47,7 @@ const rssRows = async (source: string, feedUrl: string): Promise<NewsRow[]> => {
   if (!response.ok) throw new Error(`${source} feed returned ${response.status}`);
   const xml = await response.text();
   const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => match[1]);
-  return items.map(item => {
+  return items.map((item): NewsRow | null => {
     const title = tagValue(item, "title").slice(0, 300);
     const sourceUrl = tagValue(item, "link") || tagValue(item, "guid");
     if (!title || !sourceUrl) return null;
@@ -71,10 +71,29 @@ const rssRows = async (source: string, feedUrl: string): Promise<NewsRow[]> => {
   }).filter((row): row is NewsRow => row !== null);
 };
 
+type Story = {
+  url: string;
+  title: string;
+  score?: number;
+  descendants?: number;
+  time?: number;
+};
+
+type DevArticle = {
+  url: string;
+  title: string;
+  description?: string;
+  tag_list?: string[];
+  cover_image?: string;
+  social_image?: string;
+  positive_reactions_count?: number;
+  published_at?: string;
+};
+
 async function hackerNews(): Promise<NewsRow[]> {
   const ids = await fetchJson<number[]>("https://hacker-news.firebaseio.com/v0/topstories.json");
   const items = await Promise.all(ids.slice(0, 25).map(async id => {
-    try { return await fetchJson<any>(`https://hacker-news.firebaseio.com/v0/item/${id}.json`); } catch { return null; }
+    try { return await fetchJson<Story>(`https://hacker-news.firebaseio.com/v0/item/${id}.json`); } catch { return null; }
   }));
   return items.filter((item): item is NonNullable<typeof item> => !!item?.url && !!item?.title).map(item => ({
     title: String(item.title).slice(0, 300),
@@ -92,7 +111,7 @@ async function hackerNews(): Promise<NewsRow[]> {
 }
 
 async function devTo(): Promise<NewsRow[]> {
-  const list = await fetchJson<any[]>("https://dev.to/api/articles?top=1&per_page=30");
+  const list = await fetchJson<DevArticle[]>("https://dev.to/api/articles?top=1&per_page=30");
   return list.filter(article => article?.url && article?.title).map(article => ({
     title: String(article.title).slice(0, 300),
     content: article.description || article.title,
@@ -114,6 +133,11 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
+  const secret = Deno.env.get("NEWS_CRON_SECRET");
+  if (!secret || secret.length < 32 || req.headers.get("x-news-secret") !== secret) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const [hn, dev, openai, deepmind, huggingface, nvidia] = await Promise.allSettled([
       hackerNews(),
@@ -125,7 +149,11 @@ Deno.serve(async (req) => {
     ]);
     const results = [hn, dev, openai, deepmind, huggingface, nvidia];
     const sourceNames = ["Hacker News", "DEV", "OpenAI", "Google DeepMind", "Hugging Face", "NVIDIA"];
-    const rows = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    const rows = results.flatMap(result => result.status === "fulfilled" ? result.value : [])
+      .filter(row => {
+        try { return new URL(row.source_url).protocol === "https:"; }
+        catch { return false; }
+      });
     results.forEach((result, index) => {
       if (result.status === "rejected") console.error(`News source failed (${sourceNames[index]}):`, result.reason);
     });
@@ -141,6 +169,6 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ fetched: rows.length, sources: results.filter(result => result.status === "fulfilled").length }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (error) {
     console.error("fetch-news failed", error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ error: "News refresh failed" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });

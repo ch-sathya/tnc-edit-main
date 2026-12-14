@@ -1,0 +1,22 @@
+name: Refresh published news
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: news-ingestion
+jobs:
+  refresh:
+    if: vars.NEWS_SCHEDULE_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run the configured Supabase feed importer
+        env:
+          PROJECT_REF: ${{ vars.NEWS_PROJECT_REF }}
+          NEWS_SECRET: ${{ secrets.NEWS_CRON_SECRET }}
+        run: |
+          [[ "$PROJECT_REF" =~ ^[a-z0-9]{20}$ && ${#NEWS_SECRET} -ge 32 ]] || exit 1
+          curl --fail --silent --show-error --max-time 90 --request POST \
+            --header "x-news-secret: $NEWS_SECRET" \
+            "https://$PROJECT_REF.supabase.co/functions/v1/fetch-news"

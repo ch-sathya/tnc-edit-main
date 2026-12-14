@@ -56,6 +56,41 @@ def login(page):
     expect(page.get_by_role('tab', name='Privacy')).to_have_attribute('aria-selected', 'true')
 
 
+def release_flows(page):
+    story = dict(id='story', title='First edition', content='Synthetic article body',
+                 category='tech', source='Fixture', source_url='https://example.invalid/story',
+                 created_at='2026-01-01T00:00:00Z', tags=[])
+    def published(route):
+        params = parse_qs(urlparse(route.request.url).query)
+        assert params['published'] == ['eq.true']
+        if 'id' in params:
+            assert params['id'] == ['eq.story']
+        return route.fulfill(json=[story], headers={'Content-Range': '0-0/1'})
+    page.route('**/rest/v1/news?*', published)
+    page.set_viewport_size({'width': 375, 'height': 810})
+    page.goto(BASE + '/news')
+    page.get_by_text('First edition', exact=True).wait_for()
+    story['title'] = 'Updated edition'
+    page.get_by_role('button', name='Refresh news articles').click()
+    page.get_by_text('Updated edition', exact=True).wait_for()
+    assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    page.get_by_role('article').first.press('Enter')
+    page.wait_for_url(BASE + '/news/story')
+    page.get_by_role('heading', name='Updated edition').wait_for()
+    page.unroute('**/rest/v1/news?*')
+    for width in [375, 1280]:
+        page.set_viewport_size({'width': width, 'height': 810})
+        page.goto(BASE + '/pricing')
+        page.get_by_role('heading', name='AI usage during beta').wait_for()
+        assert page.evaluate('document.body.scrollWidth <= innerWidth')
+        assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        expect(page.locator('input[autocomplete^="cc-"]')).to_have_count(0)
+        expect(page.get_by_role('link', name='Open projects')).to_have_attribute('href', '/projects')
+    page.get_by_role('link', name='Open projects').click()
+    page.wait_for_url(BASE + '/projects')
+    print('News refresh, keyboard article navigation and free beta layouts passed', flush=True)
+
+
 def inspect(page):
     for template in ROUTES:
         path = re.sub(r':\w+', 'tester', template).replace('*', '/missing/path')
@@ -292,6 +327,9 @@ def workspaces(page):
     page.get_by_text('Demo workspace', exact=True).first.wait_for()
     page.get_by_text('sample.js', exact=True).first.wait_for()
     page.locator('.monaco-editor .view-lines').first.wait_for()
+    page.goto(BASE + '/collaborate')
+    page.get_by_role('button', name='Enter Room').first.click()
+    page.wait_for_url(BASE + '/collaborate/demo')
     page.get_by_role('button', name='Share room', exact=True).click()
     expect(page.get_by_label('Invitation code', exact=True)).to_have_value('00003333')
     page.get_by_role('dialog').get_by_role('button', name='Close', exact=True).click()
@@ -343,6 +381,19 @@ def workspaces(page):
     page.get_by_role('button', name='Exit', exact=True).click()
     expect(view).to_contain_text('local edit')
     assert page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    warnings = []
+    def stay(dialog):
+        warnings.append(dialog.message)
+        dialog.dismiss()
+    page.once('dialog', stay)
+    page.evaluate('history.back()')
+    for _ in range(100):
+        if warnings and page.url == BASE + '/collaborate/demo':
+            break
+        page.wait_for_timeout(50)
+    assert warnings and 'risk losing edits' in warnings[0]
+    page.wait_for_url(BASE + '/collaborate/demo')
+    expect(view).to_contain_text('local edit')
     mode['delaySnapshot'] = False
     mode.pop('snapshot').fulfill(json=[file])
     with page.expect_download() as download:
@@ -447,6 +498,7 @@ with sync_playwright() as pw:
     page.unroute('**/rest/v1/notifications?*')
     community(page)
     workspaces(page)
+    release_flows(page)
     inspect(page)
     assert not errors, errors
     browser.close()

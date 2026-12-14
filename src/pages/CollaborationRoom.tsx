@@ -1,3 +1,4 @@
+import { useEditGuard } from '@/hooks/useEditGuard';
 import type { Tables } from '@/integrations/supabase/types';
 import { summarizePresence } from '@/lib/roomPresence';
 import { useRoomInvite } from '@/hooks/useRoomInvite';
@@ -196,6 +197,7 @@ const CollaborationRoom = () => {
     userName,
   });
 
+  useEditGuard(Boolean(user && isParticipant && hasUnsyncedChanges));
   const activeFileIdRef = useRef<string | undefined>(undefined);
   useEffect(() => { activeFileIdRef.current = activeFile?.id; }, [activeFile?.id]);
 

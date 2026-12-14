@@ -15,6 +15,13 @@ export default function Pricing() {
           Create a portfolio, start a project and invite friends to code together.
           No payment details required.
         </p>
+        <section className="mb-8 rounded-xl border bg-card p-5 text-left" aria-labelledby="beta-limits">
+          <h2 id="beta-limits" className="font-semibold">AI usage during beta</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Each successful AI chat response uses one credit. When your balance reaches zero,
+            you can keep editing projects and collaborating. Paid top-ups are unavailable during beta.
+          </p>
+        </section>
         <Button asChild><Link to={user ? '/projects' : '/auth'}>{user ? 'Open projects' : 'Get started'}</Link></Button>
       </main>
     </>

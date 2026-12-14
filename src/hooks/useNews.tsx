@@ -34,7 +34,7 @@ export const useNews = (options: NewsQueryOptions = {}) => {
     queryFn: () => fetchNews(options),
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       // Don't retry on client errors (4xx), but retry on server errors (5xx)
       if (error?.code === 'FETCH_NEWS_ERROR' && failureCount < 3) {
         return true;
@@ -65,7 +65,7 @@ export const useInfiniteNews = (options: Omit<NewsQueryOptions, 'offset'> = {}) 
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       if (error?.code === 'FETCH_NEWS_ERROR' && failureCount < 3) {
         return true;
       }
@@ -84,7 +84,7 @@ export const useNewsArticle = (articleId: string) => {
     enabled: !!articleId,
     staleTime: 10 * 60 * 1000, // 10 minutes (articles don't change often)
     gcTime: 30 * 60 * 1000, // 30 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       if (error?.code === 'FETCH_ARTICLE_ERROR' && failureCount < 2) {
         return true;
       }
@@ -102,7 +102,7 @@ export const useFeaturedNews = (limit: number = 5) => {
     queryFn: () => fetchFeaturedNews(limit),
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 20 * 60 * 1000, // 20 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       if (error?.code === 'FETCH_FEATURED_ERROR' && failureCount < 2) {
         return true;
       }
@@ -121,7 +121,7 @@ export const useSearchNews = (query: string, options: Omit<NewsQueryOptions, 'se
     enabled: !!query && query.length >= 2, // Only search if query is at least 2 characters
     staleTime: 2 * 60 * 1000, // 2 minutes (search results can be more dynamic)
     gcTime: 5 * 60 * 1000, // 5 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       if (error?.code === 'SEARCH_NEWS_ERROR' && failureCount < 2) {
         return true;
       }
@@ -139,17 +139,10 @@ export const useRefreshNews = () => {
   return useMutation({
     mutationFn: async () => {
       clearNewsCache();
-      return Promise.resolve();
+      await queryClient.invalidateQueries({ queryKey: newsKeys.all }, { throwOnError: true });
     },
-    onSuccess: () => {
-      // Invalidate all news queries to force refetch
-      queryClient.invalidateQueries({ queryKey: newsKeys.all });
-      toast.success('News feed refreshed successfully!');
-    },
-    onError: (error: any) => {
-      const message = error?.message || 'Failed to refresh news feed';
-      toast.error(message);
-    },
+    onSuccess: () => { toast.success('News feed refreshed successfully!'); },
+    onError: () => { toast.error('Could not refresh news. Try again.'); },
   });
 };
 
@@ -163,7 +156,7 @@ export const useNewsByCategory = (category: string, options: Omit<NewsQueryOptio
     enabled: !!category,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string }) => {
       if (error?.code === 'FETCH_NEWS_ERROR' && failureCount < 3) {
         return true;
       }
