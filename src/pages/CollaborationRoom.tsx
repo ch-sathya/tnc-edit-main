@@ -551,9 +551,9 @@ const CollaborationRoom = () => {
   }, [user, userName, activeFile?.name]);
 
   // ─── Actions ────────────────────────────────────────
-  const blockOfflineSwitch = useCallback(() => {
-    if (!hasUnsyncedChanges || syncStatus !== 'offline') return false;
-    toast({ title: 'Reconnect before switching files to keep unsaved edits.' });
+  const blockUnsafeSwitch = useCallback(() => {
+    if (!hasUnsyncedChanges || !['offline', 'conflict', 'error'].includes(syncStatus)) return false;
+    toast({ title: 'Save or copy your edits before switching files.' });
     return true;
   }, [hasUnsyncedChanges, syncStatus, toast]);
 
@@ -562,22 +562,22 @@ const CollaborationRoom = () => {
       setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isOpen: !f.isOpen } : f));
       return;
     }
-    if (blockOfflineSwitch()) return;
+    if (blockUnsafeSwitch()) return;
     if (!openFiles.some(f => f.id === file.id)) {
       setOpenFiles(prev => [...prev, file]);
     }
     setActiveFile(file);
-  }, [openFiles, blockOfflineSwitch]);
+  }, [openFiles, blockUnsafeSwitch]);
 
   const handleFileClose = useCallback((fileId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (activeFile?.id === fileId && blockOfflineSwitch()) return;
+    if (activeFile?.id === fileId && blockUnsafeSwitch()) return;
     setOpenFiles(prev => prev.filter(f => f.id !== fileId));
     if (activeFile?.id === fileId) {
       const remaining = openFiles.filter(f => f.id !== fileId);
       setActiveFile(remaining.length > 0 ? remaining[remaining.length - 1] : null);
     }
-  }, [activeFile, openFiles, blockOfflineSwitch]);
+  }, [activeFile, openFiles, blockUnsafeSwitch]);
 
   // Monaco changes are produced by the CRDT binding; persistence is handled by
   // useYjsCollaboration. Here we only mirror text locally and signal typing.
@@ -618,7 +618,7 @@ const CollaborationRoom = () => {
   }, [activeFile, syncStatus, hasUnsyncedChanges]);
 
   const handleCreateFile = useCallback(async () => {
-    if (!newFileName.trim() || !roomId || !user || blockOfflineSwitch()) return;
+    if (!newFileName.trim() || !roomId || !user || blockUnsafeSwitch()) return;
     const language = getLanguageFromFileName(newFileName);
     try {
       const { data, error } = await supabase.from('collaboration_files')
@@ -633,7 +633,7 @@ const CollaborationRoom = () => {
       setNewFileName('');
       toast({ title: "Created", description: `${newFileName} created` });
     } catch { toast({ title: "Error", description: "Failed to create file", variant: "destructive" }); }
-  }, [newFileName, roomId, user, toast, blockOfflineSwitch]);
+  }, [newFileName, roomId, user, toast, blockUnsafeSwitch]);
 
   const handleDeleteFile = useCallback(async (fileId: string) => {
     try {
@@ -1196,6 +1196,20 @@ const CollaborationRoom = () => {
         </ResizablePanelGroup>
       </div>
 
+      {syncStatus === 'conflict' && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 bg-amber-100 px-3 py-2 text-sm text-amber-950">
+          The saved file changed. Download your edits before reloading to compare versions.
+          <Button size="sm" onClick={() => {
+            const content = editorRef.current?.getValue() ?? activeFile?.content ?? '';
+            const href = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
+            const link = document.createElement('a');
+            link.href = href;
+            link.download = (activeFile?.name || 'file') + '.local.txt';
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+          }}>Download my edits</Button>
+        </div>
+      )}
       {/* ─── Status Bar ──────────────────────────────── */}
       <div className="h-[22px] bg-[#007acc] flex items-center justify-between px-3 text-[11px] text-white/90 flex-shrink-0 select-none">
         <div className="flex items-center gap-3">
@@ -1210,6 +1224,7 @@ const CollaborationRoom = () => {
               {syncStatus === 'saved' && 'All changes saved'}
               {syncStatus === 'offline' && 'Reconnecting…'}
               {syncStatus === 'error' && 'Save failed'}
+              {syncStatus === 'conflict' && 'Save conflict'}
             </span>
           </div>
           <span>{activeFile?.language || 'No file'}</span>

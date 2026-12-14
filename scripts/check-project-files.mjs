@@ -48,6 +48,33 @@ try {
   await db.query('delete from projects where id = $1', [project]);
   assert.deepEqual((await db.query('select project_id from project_files')).rows, [{ project_id: other }]);
   console.log('Project file migration, ownership, uniqueness and cascade checks passed.');
+
+  // Two room editors read the same version. Exercise the real timestamp
+  // trigger and preserve PostgreSQL precision by returning the value as text.
+  const readMigration = name => readFileSync(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8');
+  const schema = readMigration('20251220071759_13435967-530b-412d-9563-e61704d89841.sql');
+  const initial = readMigration('20250826022212_11f678c9-cb49-435b-a827-6e953f40bb85.sql');
+  await db.exec('create table public.collaboration_rooms(id uuid primary key)');
+  await db.exec(initial.match(/CREATE OR REPLACE FUNCTION public\.update_updated_at_column\(\)[\s\S]*?LANGUAGE plpgsql;/)[0]);
+  await db.exec(schema.match(/CREATE TABLE public\.collaboration_files [\s\S]*?\);/)[0]);
+  await db.exec(schema.match(/CREATE TRIGGER update_collaboration_files_updated_at[\s\S]*?;/)[0]);
+  await db.query('insert into collaboration_rooms values ($1)', [project]);
+  const inserted = await db.query(
+    "insert into collaboration_files (room_id, name, path, content, created_by) values ($1, 'test', '/test', 'base', $2) returning id, updated_at::text",
+    [project, alice],
+  );
+  const original = inserted.rows[0];
+  const write = (text, version) => db.query(
+    'update collaboration_files set content=$1 where id=$2 and room_id=$3 and updated_at=$4 returning updated_at::text',
+    [text, original.id, project, version],
+  );
+  const saved = await write('first', original.updated_at);
+  assert.equal(saved.rows.length, 1);
+  assert.notEqual(saved.rows[0].updated_at, original.updated_at);
+  assert.equal((await write('stale', original.updated_at)).rows.length, 0);
+  assert.equal((await db.query('select content from collaboration_files')).rows[0].content, 'first');
+  assert.equal((await write('merged', saved.rows[0].updated_at)).rows.length, 1);
+  console.log('Room snapshot timestamp and stale write rejection passed.');
 } finally {
   await db.close();
 }

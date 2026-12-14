@@ -49,3 +49,9 @@ Run `npm run test:project-files` to apply the migration to a disposable PostgreS
 ## Isolated route checks
 
 Run `npx tsc -p tsconfig.app.json --noEmit` and build the frontend. Start `npm run preview -- --host 127.0.0.1 --port 3000 --strictPort`. From the repository root in another terminal, use Python 3 with Playwright 1.62.0 and Chromium or Google Chrome on PATH. Run `python3 scripts/check-routes.py`. Set PREVIEW_PORT to use a different local port. The script opens a fresh browser, intercepts external calls and supplies synthetic responses. It never needs a staging password. See the Beta checks workflow for reproducible setup.
+
+## Room save conflicts
+
+The editor compares the saved text with its known version before writing. If the file changed, the room shows a conflict and offers **Download my edits**. Download the local text before reloading. Reopen the saved version, compare the two copies and merge intentionally. Treat downloaded code as private. A download is a plain text copy of the active file, not a room backup. Do not send customer files to support.
+
+In staging, confirm that the existing collaboration_files timestamp trigger runs on every update. Start two clients from the same file. Isolate one, save in the other and close that editor. Reconnect the first client. Verify the stored copy survives, then compare the local download. Repeat with both peers online and verify convergence and durable reload. Check the same flows after sign-out and membership removal. Stop rollout on silent loss, access after revocation or a missing timestamp trigger.

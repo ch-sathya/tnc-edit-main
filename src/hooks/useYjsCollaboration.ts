@@ -1,3 +1,4 @@
+import { saveRoomSnapshot } from '@/lib/roomSnapshot';
 import { seedDocument } from '@/lib/seedDocument';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
@@ -7,7 +8,7 @@ import type * as Monaco from 'monaco-editor';
 import { supabase } from '@/integrations/supabase/client';
 import { fromBase64, getUserColor, toBase64 } from '@/lib/collab-encoding';
 
-export type SyncStatus = 'connecting' | 'synced' | 'saving' | 'saved' | 'offline' | 'error';
+export type SyncStatus = 'connecting' | 'synced' | 'saving' | 'saved' | 'offline' | 'error' | 'conflict';
 
 interface Params {
   roomId?: string;
@@ -66,6 +67,7 @@ export const useYjsCollaboration = ({
     let disposed = false;
     let disconnected = false;
     const unavailable = () => disposed || accessSignal?.aborted;
+    let base = initialContent;
     let dirty = false;
     let revision = 0;
     let ready = false;
@@ -97,6 +99,10 @@ export const useYjsCollaboration = ({
     // ── Document replication ───────────────────────────────
     const onDocUpdate = (update: Uint8Array, origin: unknown) => {
       if (unavailable()) return;
+      if (origin === 'remote' && !dirty) {
+        // A clean peer may later edit the text it just received.
+        base = yText.toString();
+      }
       if (origin === 'remote' && dirty) {
         // A pending save no longer covers the full text after a peer edit.
         revision++;
@@ -144,12 +150,12 @@ export const useYjsCollaboration = ({
       if (!disposed) setStatus('saving');
       pending = pending.then(async () => {
         if (accessSignal?.aborted || disconnected) return false;
-        const write = supabase.from('collaboration_files')
-          .update({ content, updated_at: new Date().toISOString() })
-          .eq('id', fileId).eq('room_id', roomId).select('id');
-        if (accessSignal) write.abortSignal(accessSignal);
-        const { error } = await write.single();
-        if (error) throw error;
+        const result = await saveRoomSnapshot({ roomId, fileId, base, content, signal: accessSignal });
+        if (result === 'conflict') {
+          if (!unavailable()) setStatus('conflict');
+          return false;
+        }
+        base = content;
         if (!unavailable() && !disconnected && snapshot === revision) {
           dirty = false;
           setHasUnsyncedChanges(false);

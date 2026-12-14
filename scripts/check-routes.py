@@ -245,6 +245,18 @@ def workspaces(page):
     page.get_by_text('Demo workspace', exact=True).first.wait_for()
     page.get_by_text('sample.js', exact=True).first.wait_for()
     page.locator('.monaco-editor .view-lines').first.wait_for()
+    # A second writer commits while the browser still holds its original model.
+    page.locator('.monaco-editor .view-lines').first.get_by_text('console', exact=False).first.wait_for()
+    file.update(content='newer remote version', updated_at='2026-01-01T00:00:01Z')
+    page.locator('.monaco-editor .view-lines').first.click()
+    page.keyboard.press('Control+End')
+    page.keyboard.insert_text(' // local edit')
+    with page.expect_download() as download:
+        page.get_by_role('button', name='Download my edits').click()
+    recovered = download.value.path().read_text()
+    assert 'local edit' in recovered and 'newer remote version' not in recovered
+    assert ('collaboration_files', 'PATCH') not in requests
+    print('Conflicting snapshot preserved and local edits downloaded', flush=True)
     mode['room'] = 'private'
     page.evaluate("window.dispatchEvent(new Event('online'))")
     page.get_by_text('Your room membership has ended.', exact=True).wait_for()

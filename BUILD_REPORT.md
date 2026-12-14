@@ -64,3 +64,15 @@ Continued from `3f555ea` on `production-beta`. This advances the Phase 0 state i
 **Local result.** Production build, branding, TypeScript, 229 tests, both isolated SQL suites and the full Chromium route suite passed. The dependency audit reported zero findings. The preview index matched the bundle. Lint still reports 199 errors and 42 warnings. Large chunk warnings remain.
 
 **Limits and next checkpoint.** The browser suite blocks external services. A simulated peer exchange does not prove production realtime authorization. An already committed write cannot be undone by aborting a request. Independent clients can still race when writing full snapshots, especially if the only connected peer leaves during a partition. Offline edits remain in memory. Next, simulate competing persisted snapshots and delayed acknowledgments, add a conflict check before replacing newer text and test recovery without an active peer. Continue with isolated fixtures per owner direction. Staging verification of grants, room channels, token renewal, actual two-user delivery and backups remains open.
+
+## 14 December 2026 • Build 12 • Competing room snapshots
+
+Continued from `de5d1d2` ([Build 11 CI passed](https://github.com/ch-sathya/tnc-edit-main/actions/runs/49256095997)). Phase 0 recovery checks and Phase 3 durability work advanced. No public deployment or schema change.
+
+- `roomSnapshot.ts` compares the saved text locally, skips identical writes and conditions updates on the precise database timestamp, room and file. File contents stay out of URL filters. Both a different starting version and a lost update race preserve the local document and report a conflict.
+- `useYjsCollaboration` tracks the acknowledged text. `CollaborationRoom` offers a plain-text download when a save conflicts. BETA.md documents manual recovery.
+- `check-project-files.mjs` loads the existing table and timestamp trigger into disposable PostgreSQL. A competing update with the old timestamp affected zero rows. The hook tests include delayed writes and duplicate saves. The browser fixture typed into Monaco after a simulated remote change, checked the downloaded contents and verified that no write was sent.
+
+**Validation.** Build, branding, TypeScript, 231 tests across 29 suites, local PostgreSQL and the isolated Chromium suite passed. Lint remains at 199 errors and 42 warnings. Bundle size warnings remain. No package changes since the clean Build 11 audit.
+
+**Continuation.** Keep tests isolated. Check room chat failure and retry, interrupted file switches, presence and invite expiration next. Verify real timestamp triggers and RLS in staging before release. This is client conflict detection, not a new database authorization rule. A different client can omit the timestamp filter. Saves require an additional read. Conflicting edits require manual reconciliation. Offline work is not guaranteed to persist across navigation. Cross-client realtime delivery, live expiry and actual membership revocation still require staging.
