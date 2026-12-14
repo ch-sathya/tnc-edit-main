@@ -120,3 +120,11 @@ Phase 4. The existing fetch-news handler now requires a server secret and filter
 Phases 5 and 6. Reduced-motion mode skips the ambient layer, cursor and route entrance animation. Pricing explains credit consumption and the free editing path. Checked the signed-in call to action at 375 and 1280 pixels. The beta has no checkout. Paid billing remains deferred and unverified.
 
 Review before Phase 7. The local test suite passed 235 tests. Dependency audit reported zero vulnerabilities. Bundle and repository lint findings remain. The local configuration has no public site URL. Staging evidence for migrations, RLS, realtime, email, recovery and monitoring is missing. Keep production on its existing revision.
+
+## Build 19 — Phase 7 release checks, 14 December 2026
+
+The release check compares the supplied origin with the local build on six entry routes and three assets. A synthetic access-denied portal returning HTTP 200 was rejected. Both cases now run in beta CI. Hosted targets additionally require HTTPS, matching social metadata and security headers.
+
+Production build, TypeScript, 235 tests across 30 suites, branding, the Chromium route suite, isolated database checks, synthetic edge requests and local release identity checks passed. Repository lint remains open at 178 errors and 40 warnings. The largest collaboration bundle still exceeds the Vite warning threshold.
+
+**Release decision — hold.** No hosted migrations, secrets, cron activation, payment processing or traffic changes. The staging rehearsal, data restore, alerts, public origin and release approval described in BETA.md remain outstanding. The access-denied test verifies detection only. It cannot grant access to a private portal.
