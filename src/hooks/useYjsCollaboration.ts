@@ -160,8 +160,9 @@ export const useYjsCollaboration = ({
           dirty = false;
           setHasUnsyncedChanges(false);
           setStatus('saved');
+          return true;
         }
-        return true;
+        return false;
       }).catch(() => {
         if (!unavailable() && !disconnected) setStatus('error');
         return false;

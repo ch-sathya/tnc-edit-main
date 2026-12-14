@@ -19,6 +19,7 @@ jobs:
       - run: npx tsc -p tsconfig.app.json --noEmit
       - run: npm run test:run
       - run: npm run test:project-files
+      - run: node scripts/check-room-joins.mjs
       - run: npm run test:entitlements
       - uses: denoland/setup-deno@v2
         with:

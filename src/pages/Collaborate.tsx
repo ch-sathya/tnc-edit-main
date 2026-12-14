@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useRoomInvite } from '@/hooks/useRoomInvite';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navigation from '@/components/Navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,6 +43,7 @@ interface CollaborationRoom {
   created_at: string;
   creator_name?: string;
   participant_count?: number;
+  is_member?: boolean;
 }
 
 const Collaborate = () => {
@@ -56,9 +58,7 @@ const Collaborate = () => {
   const [roomToDelete, setRoomToDelete] = useState<CollaborationRoom | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [shareRoom, setShareRoom] = useState<CollaborationRoom | null>(null);
-  const [inviteCode, setInviteCode] = useState('');
-  const [generatingCode, setGeneratingCode] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const { prepareInvite, inviteCode, generatingCode, copiedCode, copyInviteCode, expires } = useRoomInvite(user?.id);
   const [joinCodeDialogOpen, setJoinCodeDialogOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [newRoom, setNewRoom] = useState({
@@ -68,12 +68,7 @@ const Collaborate = () => {
     max_participants: 10
   });
 
-  useEffect(() => {
-    if (user) fetchRooms();
-    else setLoading(false);
-  }, [user]);
-
-  const fetchRooms = async () => {
+  const fetchRooms = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -87,11 +82,11 @@ const Collaborate = () => {
 
       // Get participant counts and creator names for each room
       const roomsWithDetails = await Promise.all(
-        (data || []).map(async (room: any) => {
+        (data || []).map(async (room) => {
           // Get participant count
-          const { count } = await supabase
+          const { data: roster, count } = await supabase
             .from('room_participants')
-            .select('*', { count: 'exact', head: true })
+            .select('user_id', { count: 'exact' })
             .eq('room_id', room.id);
           
           // Get creator profile
@@ -104,6 +99,7 @@ const Collaborate = () => {
           return {
             ...room,
             participant_count: count || 0,
+            is_member: roster?.some(member => member.user_id === user?.id),
             creator_name: creatorProfile?.display_name || creatorProfile?.username || 'Unknown'
           };
         })
@@ -120,7 +116,12 @@ const Collaborate = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id, toast]);
+
+  useEffect(() => {
+    if (user) void fetchRooms();
+    else setLoading(false);
+  }, [user, fetchRooms]);
 
   const createRoom = async () => {
     if (!newRoom.name.trim()) {
@@ -228,112 +229,14 @@ const Collaborate = () => {
   };
 
   const generateInviteCode = async (room: CollaborationRoom) => {
-    setGeneratingCode(true);
-    try {
-      // Generate random 8-digit numeric code
-      const code = Array.from({ length: 8 }, () => 
-        Math.floor(Math.random() * 10).toString()
-      ).join('');
-
-      // Check if invitation already exists
-      const { data: existing } = await supabase
-        .from('room_invitations')
-        .select('invite_code')
-        .eq('room_id', room.id)
-        .maybeSingle();
-
-      if (existing) {
-        setInviteCode(existing.invite_code);
-      } else {
-        // Create new invitation
-        const { data, error } = await supabase
-          .from('room_invitations')
-          .insert([{
-            room_id: room.id,
-            invite_code: code,
-            created_by: user?.id
-          }])
-          .select()
-          .single();
-
-        if (error) throw error;
-        setInviteCode(data.invite_code);
-      }
-
-      setShareRoom(room);
-      setShareDialogOpen(true);
-    } catch (error) {
-      console.error('Error generating invite code:', error);
-      toast({
-        title: "Error",
-        description: "Failed to generate invite code",
-        variant: "destructive"
-      });
-    } finally {
-      setGeneratingCode(false);
-    }
-  };
-
-  const copyInviteCode = () => {
-    const link = `${window.location.origin}/collaborate/join?code=${inviteCode}`;
-    navigator.clipboard.writeText(link);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-    toast({
-      title: "Copied!",
-      description: "Invite link copied to clipboard"
-    });
+    if (!await prepareInvite(room.id, isRoomOwner(room))) return;
+    setShareRoom(room);
+    setShareDialogOpen(true);
   };
 
   const handleJoinByCode = () => {
     if (joinCode.length === 8) {
       navigate(`/collaborate/join?code=${joinCode.trim()}`);
-    }
-  };
-
-  const enterRoom = async (roomId: string) => {
-    if (!user) {
-      toast({
-        title: "Error",
-        description: "Please log in to enter a room",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    try {
-      // Check if already a participant
-      const { data: existing } = await supabase
-        .from('room_participants')
-        .select('id')
-        .eq('room_id', roomId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (!existing) {
-        // Join the room first
-        const { error } = await supabase
-          .from('room_participants')
-          .insert([
-            {
-              room_id: roomId,
-              user_id: user.id,
-              role: 'member'
-            }
-          ]);
-
-        if (error) throw error;
-      }
-
-      // Navigate to the room
-      navigate(`/collaborate/${roomId}`);
-    } catch (error) {
-      console.error('Error entering room:', error);
-      toast({
-        title: "Error",
-        description: "Failed to enter room",
-        variant: "destructive"
-      });
     }
   };
 
@@ -511,12 +414,15 @@ const Collaborate = () => {
                             <Button 
                               variant="ghost" 
                               size="icon" 
-                              className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                              aria-label="Room actions" className="h-8 w-8"
                             >
                               <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem disabled={generatingCode} onClick={() => generateInviteCode(room)}>
+                              <Share2 className="h-4 w-4 mr-2" />Share room
+                            </DropdownMenuItem>
                             <DropdownMenuItem 
                               className="text-destructive focus:text-destructive"
                               onClick={() => {
@@ -551,10 +457,10 @@ const Collaborate = () => {
                       </div>
                       <Button 
                         className="w-full" 
-                        onClick={() => enterRoom(room.id)}
-                        disabled={room.participant_count >= room.max_participants && !isRoomOwner(room)}
+                        onClick={() => navigate(`/collaborate/${room.id}`)}
+                        disabled={room.max_participants != null && room.participant_count >= room.max_participants && !room.is_member && !isRoomOwner(room)}
                       >
-                        {room.participant_count >= room.max_participants && !isRoomOwner(room) ? (
+                        {room.max_participants != null && room.participant_count >= room.max_participants && !room.is_member && !isRoomOwner(room) ? (
                           'Room Full'
                         ) : (
                           <>
@@ -605,16 +511,18 @@ const Collaborate = () => {
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <Input 
-                value={inviteCode} 
+                aria-label="Invitation code" value={inviteCode}
                 readOnly 
                 className="font-mono text-lg tracking-widest text-center"
               />
-              <Button onClick={copyInviteCode} variant="outline">
+              <Button aria-label="Copy invitation link" disabled={!inviteCode} onClick={copyInviteCode} variant="outline">
                 {copiedCode ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </Button>
             </div>
             <p className="text-sm text-muted-foreground text-center">
-              Or share this link: {window.location.origin}/collaborate/join?code={inviteCode}
+              {inviteCode ? <>{window.location.origin}/collaborate/join?code={inviteCode}
+                {expires && <span className="block">Expires {new Date(expires).toLocaleString()}</span>}
+              </> : 'Invitation expired. Reopen Share room for a new code.'}
             </p>
           </div>
           <DialogFooter>

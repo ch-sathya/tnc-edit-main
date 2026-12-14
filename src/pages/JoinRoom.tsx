@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { z } from 'zod';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,14 +11,25 @@ import { Label } from '@/components/ui/label';
 import { Loader2, Users, Lock, ArrowLeft } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 
-interface RoomInfo {
-  id: string;
-  name: string;
-  description: string;
-  is_private: boolean;
-  max_participants: number;
-  participant_count: number;
-}
+const roomSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  is_private: z.boolean(),
+  max_participants: z.number().int().nullable(),
+  participant_count: z.number().int().nonnegative(),
+});
+type RoomInfo = z.infer<typeof roomSchema>;
+const failure = z.object({
+  success: z.literal(false),
+  error: z.enum(['Invalid invite code', 'Invite code has expired',
+    'Invite code has reached maximum uses', 'Room no longer exists',
+    'Room is at maximum capacity', 'Sign in required']),
+});
+const previewSchema = z.union([failure, z.object({ success: z.literal(true), room: roomSchema })]);
+const joinedSchema = z.union([failure, z.object({
+  success: z.literal(true), room_id: z.uuid(), already_member: z.boolean(),
+})]);
 
 export default function JoinRoom() {
   const [searchParams] = useSearchParams();
@@ -30,25 +42,20 @@ export default function JoinRoom() {
   const [roomInfo, setRoomInfo] = useState<RoomInfo | null>(null);
   const [validating, setValidating] = useState(false);
 
-  // Validate invite code when provided
-  useEffect(() => {
-    const code = searchParams.get('code');
-    if (user?.id && code && code.length === 8 && /^\d{8}$/.test(code)) {
-      validateInviteCode(code);
-    }
-  }, [searchParams, user?.id]);
-
-  const validateInviteCode = async (code: string) => {
-    if (!code || code.length !== 8 || !/^\d{8}$/.test(code)) return;
-    
+  const request = useRef(0);
+  const invalidatePreview = useCallback(() => { request.current++; }, []);
+  const validateInviteCode = useCallback(async (code: string) => {
+    if (!/^\d{8}$/.test(code)) return;
+    const current = ++request.current;
+    setRoomInfo(null);
     setValidating(true);
     try {
       // Use secure server-side validation function
       const { data, error } = await supabase
         .rpc('validate_and_use_invite_code', { invite_code_input: code });
 
+      if (current !== request.current) return;
       if (error) {
-        console.error('Validation error:', error);
         toast({
           title: "Error",
           description: "Failed to validate invite code.",
@@ -57,39 +64,33 @@ export default function JoinRoom() {
         return;
       }
 
-      // Cast result to expected shape
-      const result = data as { success: boolean; error?: string; room?: any } | null;
-
-      if (!result?.success) {
-        toast({
-          title: "Invalid Code",
-          description: result?.error || "This invite code is invalid.",
-          variant: "destructive"
-        });
+      const result = previewSchema.parse(data);
+      if (result.success === false) {
+        toast({ title: 'Invalid Code', description: result.error, variant: 'destructive' });
         return;
       }
-
-      const room = result.room;
-      setRoomInfo({
-        id: room.id,
-        name: room.name,
-        description: room.description,
-        is_private: room.is_private,
-        max_participants: room.max_participants,
-        participant_count: room.participant_count
-      });
-
-    } catch (error) {
-      console.error('Error validating code:', error);
+      setRoomInfo(result.room);
+    } catch {
+      if (current !== request.current) return;
       toast({
         title: "Error",
         description: "An unexpected error occurred.",
         variant: "destructive"
       });
     } finally {
-      setValidating(false);
+      if (current === request.current) setValidating(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    const raw = searchParams.get('code') ?? '';
+    const code = /^\d{8}$/.test(raw) ? raw : '';
+    setInviteCode(code);
+    setRoomInfo(null);
+    setValidating(false);
+    if (user?.id && code) void validateInviteCode(code);
+    return invalidatePreview;
+  }, [searchParams, user?.id, validateInviteCode, invalidatePreview]);
 
   const handleJoinRoom = async () => {
     if (!user) {
@@ -127,27 +128,16 @@ export default function JoinRoom() {
         });
 
       if (error) {
-        console.error('Join error:', error);
         throw new Error('Failed to join room');
       }
 
-      // Cast result to expected shape
-      const result = data as { 
-        success: boolean; 
-        error?: string; 
-        already_member?: boolean; 
-        room_id?: string 
-      } | null;
-
-      if (!result?.success) {
-        toast({
-          title: "Failed to Join",
-          description: result?.error || "Could not join the room.",
-          variant: "destructive"
-        });
+      const result = joinedSchema.parse(data);
+      if (result.success === false) {
+        setRoomInfo(null);
+        toast({ title: 'Failed to Join', description: result.error, variant: 'destructive' });
         return;
       }
-
+      if (result.room_id !== roomInfo.id) throw new Error('Room changed');
       toast({
         title: result.already_member ? "Welcome back!" : "Joined!",
         description: result.already_member 
@@ -156,8 +146,8 @@ export default function JoinRoom() {
       });
 
       navigate(`/collaborate/${result.room_id}`);
-    } catch (error) {
-      console.error('Error joining room:', error);
+    } catch {
+      setRoomInfo(null);
       toast({
         title: "Error",
         description: "Failed to join room. Please try again.",

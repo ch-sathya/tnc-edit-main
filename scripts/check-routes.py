@@ -194,6 +194,7 @@ def inbox(page):
 def workspaces(page):
     mode = {'room': 'private', 'code': 'console.log("hello fixture")'}
     requests = []
+    attempts = []
     file = dict(id='file1', name='sample.js', path='/sample.js',
                 content='console.log(42)', language='javascript')
 
@@ -202,6 +203,24 @@ def workspaces(page):
         table = urlparse(request.url).path.split('/')[-1]
         requests.append((table, request.method))
         room = mode['room']
+        if table == 'room_messages' and request.method == 'POST':
+            attempts.append(request.post_data_json)
+            if len(attempts) == 1:
+                return route.fulfill(status=403, json={'message': 'simulated rejection'})
+            return route.fulfill(status=201, body='')
+        if table == 'room_invitations':
+            return route.fulfill(json=[
+                dict(invite_code='00001111', expires_at='2000-01-01T00:00:00Z', max_uses=None, used_count=0),
+                dict(invite_code='00002222', expires_at=None, max_uses=1, used_count=1),
+                dict(invite_code='00003333', expires_at=None, max_uses=2, used_count=1),
+            ])
+        if table == 'validate_and_use_invite_code':
+            return route.fulfill(json=dict(success=True, room=dict(
+                id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name='Pending invitation', description='', is_private=True,
+                max_participants=5, participant_count=1)))
+        if table == 'join_room_with_invite_code':
+            assert request.post_data_json == dict(invite_code_input='00003333', joining_user_id=OWNER)
+            return route.fulfill(json=dict(success=False, error='Invite code has expired'))
         records = {
             'projects': [dict(id='demo', title='Demo project', user_id=OWNER)],
             'project_files': [dict(file, project_id='demo')],
@@ -209,7 +228,10 @@ def workspaces(page):
                                          is_private=room != 'public', created_by='other')],
             'room_participants': [] if room in ('private', 'public') else [
                 dict(id='p1', user_id=OWNER, room_id='demo', role='member')],
-            'collaboration_files': [dict(file, room_id='demo')],
+            'collaboration_files': [dict(file, room_id='demo')] + (
+                [] if 'id' in parse_qs(urlparse(request.url).query) else [
+                    dict(file, room_id='demo', id='file2', name='other.js', path='/other.js', content='const other = 2;')
+                ]),
             'shared_snippets': [dict(id='s1', short_code='demo', title='Example snippet',
                                      code=mode['code'], language='javascript',
                                      created_at='2026-01-01T00:00:00Z', view_count=1)],
@@ -245,12 +267,32 @@ def workspaces(page):
     page.get_by_text('Demo workspace', exact=True).first.wait_for()
     page.get_by_text('sample.js', exact=True).first.wait_for()
     page.locator('.monaco-editor .view-lines').first.wait_for()
+    page.get_by_role('button', name='Share room', exact=True).click()
+    expect(page.get_by_label('Invitation code', exact=True)).to_have_value('00003333')
+    page.keyboard.press('Escape')
+    page.get_by_role('button', name='Room chat', exact=True).click()
+    field = page.get_by_label('Room message', exact=True)
+    field.fill('Room draft')
+    field.press('Enter')
+    page.get_by_text('Message not sent', exact=True).first.wait_for()
+    expect(field).to_have_value('Room draft')
+    field.press('Enter')
+    expect(field).to_have_value('')
+    assert attempts == [dict(user_id=OWNER, room_id='demo', content='Room draft')] * 2
+    page.get_by_role('button', name='Room chat', exact=True).click()
+    view = page.locator('.monaco-editor .view-lines').first
+    page.get_by_text('other.js', exact=True).first.click()
+    expect(view).to_contain_text('other')
+    page.get_by_text('sample.js', exact=True).first.click()
+    expect(view).to_contain_text('console')
+    print('Active invitation, room chat retry and file round trip passed', flush=True)
     # A second writer commits while the browser still holds its original model.
     page.locator('.monaco-editor .view-lines').first.get_by_text('console', exact=False).first.wait_for()
     file.update(content='newer remote version', updated_at='2026-01-01T00:00:01Z')
     page.locator('.monaco-editor .view-lines').first.click()
     page.keyboard.press('Control+End')
     page.keyboard.insert_text(' // local edit')
+    page.get_by_text('other.js', exact=True).first.click()
     with page.expect_download() as download:
         page.get_by_role('button', name='Download my edits').click()
     recovered = download.value.path().read_text()
@@ -263,6 +305,12 @@ def workspaces(page):
     expect(page.locator('.monaco-editor')).to_have_count(0)
     assert ('collaboration_files', 'PATCH') not in requests
     print('Project, revoked access, denied membership, failed file load and room retry passed', flush=True)
+    page.goto(BASE + '/collaborate/join?code=00003333')
+    page.get_by_role('button', name='Join Room', exact=True).click()
+    page.get_by_text('Invite code has expired', exact=True).first.wait_for()
+    expect(page.get_by_text('Pending invitation', exact=True)).to_have_count(0)
+    assert urlparse(page.url).path == '/collaborate/join'
+    print('Expired invitation between preview and join rejected', flush=True)
     for tab, code, result in [('Output', 'console.log("hello fixture")', 'hello fixture'),
                               ('Errors', 'throw new Error("fixture failure")', 'fixture failure')]:
         mode['code'] = code

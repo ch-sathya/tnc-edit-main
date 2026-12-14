@@ -1,3 +1,6 @@
+import type { Tables } from '@/integrations/supabase/types';
+import { summarizePresence } from '@/lib/roomPresence';
+import { useRoomInvite } from '@/hooks/useRoomInvite';
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -159,21 +162,21 @@ const CollaborationRoom = () => {
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
-  const [inviteCode, setInviteCode] = useState('');
-  const [generatingCode, setGeneratingCode] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const { prepareInvite, inviteCode, generatingCode, copiedCode, copyInviteCode, expires } = useRoomInvite(user?.id);
   const [copiedRoomId, setCopiedRoomId] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [editorCursorInfo, setEditorCursorInfo] = useState({ line: 1, col: 1 });
 
   // Presence state
-  const [onlineUsers, setOnlineUsers] = useState<Map<string, { status: string; lastActivity: number }>>(new Map());
-  const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
+  const [presence, setPresence] = useState<Parameters<typeof summarizePresence>[0]>([]);
+  const switching = useRef(false);
+  const currentFileName = useRef<string | null>(null);
+  useEffect(() => { currentFileName.current = activeFile?.name ?? null; }, [activeFile?.name]);
 
   // Refs
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
-  const [editorInstance, setEditorInstance] = useState<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const [editorInstance, setEditorInstance] = useState<{ fileId: string; editor: Monaco.editor.IStandaloneCodeEditor } | null>(null);
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -188,7 +191,7 @@ const CollaborationRoom = () => {
     roomId: isParticipant ? roomId : undefined,
     fileId: activeFile?.id,
     initialContent: activeFile?.content ?? '',
-    editor: editorInstance,
+    editor: editorInstance && editorInstance.fileId === activeFile?.id ? editorInstance.editor : null,
     userId: user?.id,
     userName,
   });
@@ -206,9 +209,9 @@ const CollaborationRoom = () => {
       status,
       lastActivity: Date.now(),
       isTyping: false,
-      currentFile: activeFile?.name || null,
+      currentFile: currentFileName.current,
     });
-  }, [user, userName, activeFile?.name]);
+  }, [user, userName]);
 
   const resetIdleTimers = useCallback(() => {
     lastActivityRef.current = Date.now();
@@ -241,15 +244,18 @@ const CollaborationRoom = () => {
 
     const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
     events.forEach(e => document.addEventListener(e, handleActivity, { passive: true }));
-    document.addEventListener('visibilitychange', () => {
+    const handleVisibility = () => {
       if (document.hidden) {
         broadcastPresenceStatus('away');
       } else {
         resetIdleTimers();
       }
-    });
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
       events.forEach(e => document.removeEventListener(e, handleActivity));
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       if (awayTimerRef.current) clearTimeout(awayTimerRef.current);
@@ -258,15 +264,16 @@ const CollaborationRoom = () => {
 
   // ─── Editor Mount ───────────────────────────────────
   // Remote cursors/selections are rendered by the Yjs Monaco binding (awareness).
+  const selectedFileId = activeFile?.id;
   const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    setEditorInstance(editor);
+    if (selectedFileId) setEditorInstance({ fileId: selectedFileId, editor });
 
     editor.onDidChangeCursorPosition((e) => {
       setEditorCursorInfo({ line: e.position.lineNumber, col: e.position.column });
     });
-  }, []);
+  }, [selectedFileId]);
 
   const memberId = user?.id;
 
@@ -339,7 +346,7 @@ const CollaborationRoom = () => {
         if (!active) return;
         if (fileError || !filesData) throw new Error('Files unavailable');
         if (filesData.length > 0) {
-          const roomFiles: RoomFile[] = filesData.map((file: any) => ({
+          const roomFiles: RoomFile[] = filesData.map((file) => ({
             id: file.id, name: file.name, path: file.path,
             content: file.content || '',
             language: file.language || getLanguageFromFileName(file.name),
@@ -390,33 +397,23 @@ const CollaborationRoom = () => {
   useEffect(() => {
     if (!roomId || !user || !isParticipant) return;
 
+    let active = true;
     // Presence channel
     const presenceChannel = supabase.channel(`room-presence-${roomId}`);
     presenceChannelRef.current = presenceChannel;
 
     presenceChannel
       .on('presence', { event: 'sync' }, () => {
-        const state = presenceChannel.presenceState();
-        const users = new Map<string, { status: string; lastActivity: number }>();
-        const typing = new Set<string>();
-
-        Object.values(state).forEach((presences: any) => {
-          presences.forEach((p: any) => {
-            if (p.user_id) {
-              users.set(p.user_id, {
-                status: p.status || 'online',
-                lastActivity: p.lastActivity || Date.now(),
-              });
-              if (p.isTyping && p.user_id !== user.id) {
-                typing.add(p.user_name || 'Someone');
-              }
-            }
-          });
-        });
-        setOnlineUsers(users);
-        setTypingUsers(typing);
+        if (active) setPresence(Object.values(presenceChannel.presenceState<{
+          user_id: string; status: string; isTyping?: boolean;
+        }>()).flat());
       })
       .subscribe(async (status) => {
+        if (!active) return;
+        if (status !== 'SUBSCRIBED') {
+          setPresence([]);
+          return;
+        }
         if (status === 'SUBSCRIBED') {
           await presenceChannel.track({
             user_id: user.id,
@@ -427,7 +424,7 @@ const CollaborationRoom = () => {
             isTyping: false,
             currentFile: null,
           });
-          resetIdleTimers();
+          if (active) resetIdleTimers();
         }
       });
 
@@ -439,13 +436,13 @@ const CollaborationRoom = () => {
         filter: `room_id=eq.${roomId}`,
       }, (payload) => {
         if (payload.eventType === 'INSERT') {
-          const f = payload.new as any;
+          const f = payload.new as Tables<'collaboration_files'>;
           setFiles(prev => prev.some(x => x.id === f.id) ? prev : [...prev, {
             id: f.id, name: f.name, path: f.path,
             content: f.content || '', language: f.language || 'plaintext',
           }]);
         } else if (payload.eventType === 'UPDATE') {
-          const f = payload.new as any;
+          const f = payload.new as Tables<'collaboration_files'>;
           // The open file's text is owned by the CRDT session — never overwrite it here.
           const isOpenInEditor = activeFileIdRef.current === f.id;
           const update = (file: RoomFile) =>
@@ -459,7 +456,7 @@ const CollaborationRoom = () => {
           setFiles(prev => prev.map(update));
           setOpenFiles(prev => prev.map(update));
         } else if (payload.eventType === 'DELETE') {
-          const id = (payload.old as any).id;
+          const id = (payload.old as { id: string }).id;
           setFiles(prev => prev.filter(f => f.id !== id));
           setOpenFiles(prev => prev.filter(f => f.id !== id));
           setActiveFile(prev => prev?.id === id ? null : prev);
@@ -469,7 +466,6 @@ const CollaborationRoom = () => {
 
     // A removal event may be missed while a tab is offline or hidden.
     const controller = access.current;
-    let active = true;
     let generation = 0;
     const revoke = () => {
       if (!active) return;
@@ -530,6 +526,7 @@ const CollaborationRoom = () => {
       window.removeEventListener('focus', checkAccess);
       subscription.unsubscribe();
       presenceChannelRef.current = null;
+      setPresence([]);
       supabase.removeChannel(presenceChannel);
       supabase.removeChannel(filesChannel);
       supabase.removeChannel(participantsChannel);
@@ -546,38 +543,45 @@ const CollaborationRoom = () => {
       status: 'online',
       lastActivity: Date.now(),
       isTyping,
-      currentFile: activeFile?.name || null,
+      currentFile: currentFileName.current,
     });
-  }, [user, userName, activeFile?.name]);
+  }, [user, userName]);
 
   // ─── Actions ────────────────────────────────────────
-  const blockUnsafeSwitch = useCallback(() => {
-    if (!hasUnsyncedChanges || !['offline', 'conflict', 'error'].includes(syncStatus)) return false;
-    toast({ title: 'Save or copy your edits before switching files.' });
-    return true;
-  }, [hasUnsyncedChanges, syncStatus, toast]);
+  const canLeaveFile = useCallback(async () => {
+    if (switching.current || access.current?.signal.aborted) return false;
+    if (!hasUnsyncedChanges) return true;
+    switching.current = true;
+    try {
+      if (syncStatus !== 'offline' && await saveSnapshot()) return true;
+      toast({ title: 'Your edits are still open. Save or copy them before leaving.' });
+      return false;
+    } finally {
+      switching.current = false;
+    }
+  }, [hasUnsyncedChanges, syncStatus, toast, saveSnapshot]);
 
-  const handleFileSelect = useCallback((file: RoomFile) => {
+  const handleFileSelect = useCallback(async (file: RoomFile) => {
     if (file.isFolder) {
       setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isOpen: !f.isOpen } : f));
       return;
     }
-    if (blockUnsafeSwitch()) return;
+    if (activeFile?.id === file.id || !await canLeaveFile()) return;
     if (!openFiles.some(f => f.id === file.id)) {
       setOpenFiles(prev => [...prev, file]);
     }
     setActiveFile(file);
-  }, [openFiles, blockUnsafeSwitch]);
+  }, [openFiles, activeFile?.id, canLeaveFile]);
 
-  const handleFileClose = useCallback((fileId: string, e?: React.MouseEvent) => {
+  const handleFileClose = useCallback(async (fileId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (activeFile?.id === fileId && blockUnsafeSwitch()) return;
+    if (activeFile?.id === fileId && !await canLeaveFile()) return;
     setOpenFiles(prev => prev.filter(f => f.id !== fileId));
     if (activeFile?.id === fileId) {
       const remaining = openFiles.filter(f => f.id !== fileId);
       setActiveFile(remaining.length > 0 ? remaining[remaining.length - 1] : null);
     }
-  }, [activeFile, openFiles, blockUnsafeSwitch]);
+  }, [activeFile, openFiles, canLeaveFile]);
 
   // Monaco changes are produced by the CRDT binding; persistence is handled by
   // useYjsCollaboration. Here we only mirror text locally and signal typing.
@@ -618,7 +622,7 @@ const CollaborationRoom = () => {
   }, [activeFile, syncStatus, hasUnsyncedChanges]);
 
   const handleCreateFile = useCallback(async () => {
-    if (!newFileName.trim() || !roomId || !user || blockUnsafeSwitch()) return;
+    if (!newFileName.trim() || !roomId || !user || !await canLeaveFile()) return;
     const language = getLanguageFromFileName(newFileName);
     try {
       const { data, error } = await supabase.from('collaboration_files')
@@ -633,16 +637,19 @@ const CollaborationRoom = () => {
       setNewFileName('');
       toast({ title: "Created", description: `${newFileName} created` });
     } catch { toast({ title: "Error", description: "Failed to create file", variant: "destructive" }); }
-  }, [newFileName, roomId, user, toast, blockUnsafeSwitch]);
+  }, [newFileName, roomId, user, toast, canLeaveFile]);
 
   const handleDeleteFile = useCallback(async (fileId: string) => {
     try {
-      await supabase.from('collaboration_files').delete().eq('id', fileId);
+      if (!roomId || (activeFile?.id === fileId && !await canLeaveFile())) return;
+      const { error } = await supabase.from('collaboration_files').delete()
+        .eq('id', fileId).eq('room_id', roomId).select('id').single();
+      if (error) throw error;
       setFiles(prev => prev.filter(f => f.id !== fileId));
       setOpenFiles(prev => prev.filter(f => f.id !== fileId));
       if (activeFile?.id === fileId) setActiveFile(null);
     } catch { toast({ title: "Error", description: "Delete failed", variant: "destructive" }); }
-  }, [activeFile, toast]);
+  }, [activeFile, roomId, canLeaveFile, toast]);
 
   const handleRunCode = useCallback(async () => {
     if (!activeFile) return;
@@ -672,30 +679,9 @@ const CollaborationRoom = () => {
     URL.revokeObjectURL(url);
   }, [activeFile]);
 
-  const generateInviteCode = useCallback(async () => {
-    if (!roomId || !user) return;
-    setGeneratingCode(true);
-    try {
-      const { data: existing } = await supabase.from('room_invitations')
-        .select('invite_code').eq('room_id', roomId).maybeSingle();
-      if (existing) { setInviteCode(existing.invite_code); }
-      else {
-        const code = Array.from({ length: 8 }, () => Math.floor(Math.random() * 10).toString()).join('');
-        const { data } = await supabase.from('room_invitations')
-          .insert([{ room_id: roomId, invite_code: code, created_by: user.id }])
-          .select().single();
-        if (data) setInviteCode(data.invite_code);
-      }
-      setShowShareDialog(true);
-    } catch { toast({ title: "Error", description: "Failed to generate code", variant: "destructive" }); }
-    finally { setGeneratingCode(false); }
-  }, [roomId, user, toast]);
-
-  const copyInviteCode = useCallback(() => {
-    navigator.clipboard.writeText(`${window.location.origin}/collaborate/join?code=${inviteCode}`);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  }, [inviteCode]);
+  const generateInviteCode = async () => {
+    if (roomId && await prepareInvite(roomId, room?.created_by === user?.id)) setShowShareDialog(true);
+  };
 
   const handleCopyRoomId = useCallback(() => {
     if (!roomId) return;
@@ -734,19 +720,10 @@ const CollaborationRoom = () => {
   // ─── Derived state ─────────────────────────────────
   const isOwner = room?.created_by === user?.id;
 
-  const presenceSummary = useMemo(() => {
-    let online = 0, away = 0, offline = 0;
-    onlineUsers.forEach(u => {
-      if (u.status === 'online') online++;
-      else if (u.status === 'away') away++;
-      else offline++;
-    });
-    return { online, away, offline, total: participants.length };
-  }, [onlineUsers, participants]);
-
-  const getParticipantStatus = useCallback((userId: string): string => {
-    return onlineUsers.get(userId)?.status || 'offline';
-  }, [onlineUsers]);
+  const presenceSummary = useMemo(() => summarizePresence(presence, participants, user?.id),
+    [presence, participants, user?.id]);
+  const typingUsers = presenceSummary.typing;
+  const getParticipantStatus = (id: string) => presenceSummary.states.get(id) ?? 'offline';
 
   // ─── Loading / Not Found ────────────────────────────
   if (loading) {
@@ -777,7 +754,7 @@ const CollaborationRoom = () => {
       {/* ─── Title Bar ───────────────────────────────── */}
       <div className="h-12 bg-[#323233] border-b border-[#3c3c3c] flex items-center justify-between px-3 flex-shrink-0">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/collaborate')}
+          <Button variant="ghost" size="sm" onClick={async () => { if (await canLeaveFile()) navigate('/collaborate'); }}
             className="text-gray-300 hover:text-white hover:bg-[#464647] h-8">
             <ArrowLeft className="h-4 w-4 mr-1" /> Exit
           </Button>
@@ -816,7 +793,7 @@ const CollaborationRoom = () => {
               <div className="flex -space-x-1.5 ml-1">
                 {participants.slice(0, 5).map(p => {
                   const status = getParticipantStatus(p.user_id);
-                  const name = (p.profile as any)?.display_name || (p.profile as any)?.username || 'U';
+                  const name = p.profile?.display_name || p.profile?.username || 'U';
                   return (
                     <Tooltip key={p.id}>
                       <TooltipTrigger asChild>
@@ -856,14 +833,14 @@ const CollaborationRoom = () => {
           {/* Action buttons */}
           <TooltipProvider>
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={generateInviteCode} disabled={generatingCode}
+              <Button variant="ghost" size="sm" aria-label="Share room" onClick={generateInviteCode} disabled={generatingCode}
                 className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 {generatingCode ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
               </Button>
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Share Room</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={() => setShowChat(p => !p)}
+              <Button variant="ghost" size="sm" aria-label="Room chat" onClick={() => setShowChat(p => !p)}
                 className={cn("text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0", showChat && "bg-[#464647]")}>
                 <MessageSquare className="h-4 w-4" />
               </Button>
@@ -1002,7 +979,7 @@ const CollaborationRoom = () => {
                         <div className="py-1">
                           {participants.map(p => {
                             const status = getParticipantStatus(p.user_id);
-                            const name = (p.profile as any)?.display_name || (p.profile as any)?.username || 'User';
+                            const name = p.profile?.display_name || p.profile?.username || 'User';
                             const isMe = p.user_id === user?.id;
                             return (
                               <div key={p.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-[#2a2d2e]">
@@ -1077,6 +1054,7 @@ const CollaborationRoom = () => {
                   <div className="flex-1 overflow-hidden">
                     {activeFile ? (
                       <Editor
+                        key={activeFile.id}
                         height="100%"
                         path={activeFile.path || activeFile.name}
                         language={activeFile.language}
@@ -1301,13 +1279,15 @@ const CollaborationRoom = () => {
           </DialogHeader>
           <div className="space-y-3">
             <div className="flex gap-2">
-              <Input value={inviteCode} readOnly className="font-mono text-lg tracking-widest text-center bg-[#3c3c3c] border-[#555] text-white" />
-              <Button onClick={copyInviteCode} variant="outline" className="border-[#555]">
+              <Input aria-label="Invitation code" value={inviteCode} readOnly className="font-mono text-lg tracking-widest text-center bg-[#3c3c3c] border-[#555] text-white" />
+              <Button aria-label="Copy invitation link" disabled={!inviteCode} onClick={copyInviteCode} variant="outline" className="border-[#555]">
                 {copiedCode ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </Button>
             </div>
             <p className="text-xs text-gray-400 text-center">
-              Link: {window.location.origin}/collaborate/join?code={inviteCode}
+              {inviteCode ? <>{window.location.origin}/collaborate/join?code={inviteCode}
+                {expires && <span className="block">Expires {new Date(expires).toLocaleString()}</span>}
+              </> : 'Invitation expired. Reopen Share room for a new code.'}
             </p>
           </div>
         </DialogContent>

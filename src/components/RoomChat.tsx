@@ -133,8 +133,7 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
       });
       if (error) throw error;
       setNewMessage('');
-    } catch (error) {
-      console.error('Error sending message:', error);
+    } catch {
       toast({ title: 'Message not sent', description: 'Your draft is still here. Please try again.', variant: 'destructive' });
     } finally {
       setSending(false);
@@ -221,11 +220,14 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, isOpen, onClose }) =
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
             onKeyDown={handleKeyDown}
+            aria-label="Room message"
+            disabled={sending}
             placeholder="Type a message..."
             className="flex-1 bg-[#1e1e1e] border-[#3c3c3c] text-gray-200 placeholder:text-gray-500"
           />
           <Button
             size="icon"
+            aria-label="Send room message"
             onClick={sendMessage}
             disabled={!newMessage.trim() || sending}
             className="bg-[#094771] hover:bg-[#0a5a8c]"

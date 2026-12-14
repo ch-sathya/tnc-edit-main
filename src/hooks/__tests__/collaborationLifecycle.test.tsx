@@ -112,7 +112,7 @@ it('does not let a stale save clear newer edits and permits retry after a reject
     await Promise.resolve();
     a.model.text.insert(5, '2');
   });
-  await act(async () => { finish({ error: null, data: { content: 'base', updated_at: 't0' } }); await saving; });
+  await act(async () => { finish({ error: null, data: { content: 'base', updated_at: 't0' } }); expect(await saving).toBe(false); });
   expect(a.result.current.hasUnsyncedChanges).toBe(true);
   db.maybeSingle.mockResolvedValueOnce({ error: new Error('denied') });
   await act(async () => { expect(await a.result.current.save()).toBe(false); });

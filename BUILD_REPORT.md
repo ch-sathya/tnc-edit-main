@@ -76,3 +76,19 @@ Continued from `de5d1d2` ([Build 11 CI passed](https://github.com/ch-sathya/tnc-
 **Validation.** Build, branding, TypeScript, 231 tests across 29 suites, local PostgreSQL and the isolated Chromium suite passed. Lint remains at 199 errors and 42 warnings. Bundle size warnings remain. No package changes since the clean Build 11 audit.
 
 **Continuation.** Keep tests isolated. Check room chat failure and retry, interrupted file switches, presence and invite expiration next. Verify real timestamp triggers and RLS in staging before release. This is client conflict detection, not a new database authorization rule. A different client can omit the timestamp filter. Saves require an additional read. Conflicting edits require manual reconciliation. Offline work is not guaranteed to persist across navigation. Cross-client realtime delivery, live expiry and actual membership revocation still require staging.
+
+## 14 December 2026 • Builds 13–14 • Room access and interrupted edits
+
+Continued from `b066f1d` on `production-beta`. This advances the Phase 0 state inventory, Phase 1 room access boundaries and Phase 3 local recovery tests. No production deployment, migration or provider changes.
+
+**Build 13 compiled but failed the TypeScript gate.** The production bundle, 233 tests and branding check passed. TypeScript flagged a cast from the JSON invitation preview to the room type. The isolated database fixture passed. This candidate is superseded.
+
+**Build 14.** JoinRoom now validates responses with Zod, ignores obsolete preview responses and clears the preview when a join is rejected. Collaborate and CollaborationRoom share invite selection and clipboard handling. Active legacy invitations are preserved. Only owners generate new eight-digit codes using Web Crypto, with a 24-hour default and collision retries. The owner menu exposes Share room. A full room still permits existing members to enter.
+
+The pending room_join migration checks the authenticated actor, serializes joins against room capacity, locks the invitation before consuming a use, and restricts direct private joins and role selection. It keeps the existing invoker wrapper. The disposable database check uses the original schema fragments, a synthetic auth role and the migration. It covers role, identity, private room, expired, exhausted, repeat and capacity outcomes. It does not simulate parallel database sessions.
+
+The editor waits for a confirmed current revision before switching, closing, creating or exiting through the room controls. Monaco binds to the selected file. Presence uses the roster and counts each member once across tabs. Stale subscriptions and visibility listeners are cleaned up. Room chat preserves a rejected draft and prevents edits while sending.
+
+**Validation.** Build 14 passed the production build, TypeScript, branding, 234 tests across 30 suites, isolated join SQL checks and Chromium route suite. Browser cases include selecting a usable invitation among stale codes, expired join after a valid preview, chat retry, two-file round trip, attempted switch during conflict, local download and membership removal. The preview index matched dist. npm audit reported zero findings. ESLint still fails with 187 errors and 40 warnings. Bundle size warnings remain.
+
+**Next checkpoint.** Keep using isolated tests. Continue with room message history beyond 100 entries, missed messages after reconnect, notification delivery, and navigation during in-flight saves. Review invitation rate limiting and simultaneous joins with separate database sessions before release. Presence is informational. The client cannot enforce server permissions. Host controls, realtime authorization, staging database and production verification remain open.
