@@ -191,9 +191,75 @@ def inbox(page):
     print('Inbox loading, retry, rejected write, preferences, read, delete and bulk actions passed')
 
 
+def workspaces(page):
+    mode = {'room': 'private', 'code': 'console.log("hello fixture")'}
+    requests = []
+    file = dict(id='file1', name='sample.js', path='/sample.js',
+                content='console.log(42)', language='javascript')
+
+    def fixture(route):
+        request = route.request
+        table = urlparse(request.url).path.split('/')[-1]
+        requests.append((table, request.method))
+        room = mode['room']
+        records = {
+            'projects': [dict(id='demo', title='Demo project', user_id=OWNER)],
+            'project_files': [dict(file, project_id='demo')],
+            'collaboration_rooms': [dict(id='demo', name='Demo workspace',
+                                         is_private=room != 'public', created_by='other')],
+            'room_participants': [] if room in ('private', 'public') else [
+                dict(id='p1', user_id=OWNER, room_id='demo', role='member')],
+            'collaboration_files': [dict(file, room_id='demo')],
+            'shared_snippets': [dict(id='s1', short_code='demo', title='Example snippet',
+                                     code=mode['code'], language='javascript',
+                                     created_at='2026-01-01T00:00:00Z', view_count=1)],
+        }
+        if table not in records:
+            return respond(route)
+        if (table == 'collaboration_files' and room == 'failed') or request.method == 'POST':
+            return route.fulfill(status=403, json={'message': 'internal fixture error'})
+        rows = records[table]
+        if 'vnd.pgrst.object' in request.headers.get('accept', ''):
+            assert len(rows) == 1
+            return route.fulfill(json=rows[0])
+        return route.fulfill(json=rows)
+
+    page.route('**/rest/v1/**', fixture)
+    page.goto(BASE + '/editor/demo')
+    page.get_by_text('Demo project', exact=True).first.wait_for()
+    page.get_by_text('sample.js', exact=True).first.wait_for()
+    page.locator('.monaco-editor .view-lines').first.wait_for()
+    for scenario in ['private', 'public', 'failed']:
+        mode['room'] = scenario
+        requests.clear()
+        page.goto(BASE + '/collaborate/demo')
+        message = 'Join this private room' if scenario == 'private' else 'Could not open this room'
+        page.get_by_text(message).first.wait_for()
+        if scenario != 'failed':
+            assert ('collaboration_files', 'GET') not in requests
+        assert (('room_participants', 'POST') in requests) == (scenario == 'public')
+        assert ('collaboration_files', 'POST') not in requests
+        assert 'internal fixture error' not in page.locator('body').inner_text()
+    mode['room'] = 'member'
+    page.get_by_role('button', name='Try again').click()
+    page.get_by_text('Demo workspace', exact=True).first.wait_for()
+    page.get_by_text('sample.js', exact=True).first.wait_for()
+    page.locator('.monaco-editor .view-lines').first.wait_for()
+    print('Project, denied membership, failed file load and room retry passed', flush=True)
+    for tab, code, result in [('Output', 'console.log("hello fixture")', 'hello fixture'),
+                              ('Errors', 'throw new Error("fixture failure")', 'fixture failure')]:
+        mode['code'] = code
+        page.goto(BASE + '/snippet/demo')
+        page.get_by_role('button', name='Run', exact=True).click()
+        expect(page.get_by_role('tab', name=tab)).to_have_attribute('aria-selected', 'true')
+        expect(page.get_by_role('tabpanel')).to_contain_text(result)
+    page.unroute('**/rest/v1/**')
+    print('Snippet output and error tabs passed', flush=True)
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
-    page = browser.new_page(reduced_motion='reduce', service_workers='block')
+    page = browser.new_page(reduced_motion='reduce')
     page.set_default_timeout(15000)
     page.route('**/*', respond)
     page.route_web_socket('**/*', lambda socket: None)
@@ -205,6 +271,7 @@ with sync_playwright() as pw:
     inbox(page)
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.unroute('**/rest/v1/notifications?*')
+    workspaces(page)
     inspect(page)
     assert not errors, errors
     browser.close()

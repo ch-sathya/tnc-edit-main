@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import Editor, { OnMount } from '@monaco-editor/react';
+import Editor, { OnMount } from '@/lib/localEditor';
 import type * as Monaco from 'monaco-editor';
 import {
   FolderOpen, FileCode, FilePlus, ChevronRight, ChevronDown,
@@ -139,6 +139,8 @@ const CollaborationRoom = () => {
   const [openFiles, setOpenFiles] = useState<RoomFile[]>([]);
   const [activeFile, setActiveFile] = useState<RoomFile | null>(null);
   const [isParticipant, setIsParticipant] = useState(false);
+  const [roomFailure, setRoomFailure] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   // UI state
   const [showNewFileDialog, setShowNewFileDialog] = useState(false);
@@ -181,7 +183,7 @@ const CollaborationRoom = () => {
 
   // Conflict-free collaborative editing + live cursors for the active file
   const { status: syncStatus, peers: collaborators, save: saveSnapshot, hasUnsyncedChanges } = useYjsCollaboration({
-    roomId,
+    roomId: isParticipant ? roomId : undefined,
     fileId: activeFile?.id,
     initialContent: activeFile?.content ?? '',
     editor: editorInstance,
@@ -264,13 +266,17 @@ const CollaborationRoom = () => {
     });
   }, []);
 
+  const memberId = user?.id;
+
   // ─── Fetch Room ─────────────────────────────────────
   useEffect(() => {
-    if (!roomId || !user) return;
+    if (!roomId || !memberId) return;
 
+    let active = true;
     const fetchRoom = async () => {
       try {
         setLoading(true);
+        setRoomFailure(null);
 
         const { data: roomData, error: roomError } = await supabase
           .from('collaboration_rooms')
@@ -278,23 +284,26 @@ const CollaborationRoom = () => {
           .eq('id', roomId)
           .single();
 
-        if (roomError) throw roomError;
-        setRoom(roomData);
+        if (!active) return;
+        if (roomError?.code === 'PGRST116') return;
+        if (roomError || !roomData) throw new Error('Room unavailable');
 
-        // Auto-join
-        const { data: participantData } = await supabase
-          .from('room_participants')
-          .select('*')
-          .eq('room_id', roomId)
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-        if (!participantData) {
-          await supabase
-            .from('room_participants')
-            .insert([{ room_id: roomId, user_id: user.id, role: 'member' }]);
+        const membership = await supabase.from('room_participants')
+          .select('id').eq('room_id', roomId).eq('user_id', memberId).maybeSingle();
+        if (!active) return;
+        if (membership.error) throw new Error('Membership unavailable');
+        if (!membership.data) {
+          if (roomData.is_private !== false && roomData.created_by !== memberId) {
+            setRoomFailure('Join this private room with an invitation.');
+            return;
+          }
+          const joined = await supabase.from('room_participants')
+            .insert({ room_id: roomId, user_id: memberId,
+              role: roomData.created_by === memberId ? 'owner' : 'member' })
+            .select('id').single();
+          if (!active) return;
+          if (joined.error || !joined.data) throw new Error('Membership unavailable');
         }
-        setIsParticipant(true);
 
         // Fetch participants
         const { data: participantsData } = await supabase
@@ -318,13 +327,16 @@ const CollaborationRoom = () => {
         }
 
         // Fetch files
-        const { data: filesData } = await supabase
+        if (!active) return;
+        const { data: filesData, error: fileError } = await supabase
           .from('collaboration_files')
           .select('*')
           .eq('room_id', roomId)
           .order('created_at', { ascending: true });
 
-        if (filesData && filesData.length > 0) {
+        if (!active) return;
+        if (fileError || !filesData) throw new Error('Files unavailable');
+        if (filesData.length > 0) {
           const roomFiles: RoomFile[] = filesData.map((file: any) => ({
             id: file.id, name: file.name, path: file.path,
             content: file.content || '',
@@ -343,35 +355,37 @@ const CollaborationRoom = () => {
               room_id: roomId,
               name: 'index.js', path: '/index.js',
               content: defaultContent, language: 'javascript',
-              created_by: user.id,
+              created_by: memberId,
             }])
             .select()
             .single();
 
-          if (newFile) {
-            const f: RoomFile = {
-              id: newFile.id, name: newFile.name, path: newFile.path,
-              content: newFile.content || '', language: newFile.language || 'javascript',
-            };
-            setFiles([f]);
-            setOpenFiles([f]);
-            setActiveFile(f);
-          }
+          if (!active) return;
+          if (!newFile) throw new Error('File creation failed');
+          const f: RoomFile = {
+            id: newFile.id, name: newFile.name, path: newFile.path,
+            content: newFile.content || '', language: newFile.language || 'javascript',
+          };
+          setFiles([f]);
+          setOpenFiles([f]);
+          setActiveFile(f);
         }
-      } catch (error) {
-        console.error('Error fetching room:', error);
-        toast({ title: "Error", description: "Failed to load collaboration room", variant: "destructive" });
+        setRoom(roomData);
+        setIsParticipant(true);
+      } catch {
+        if (active) setRoomFailure('Could not open this room. Check your access and try again.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    fetchRoom();
-  }, [roomId, user, toast]);
+    void fetchRoom();
+    return () => { active = false; };
+  }, [roomId, memberId, attempt]);
 
   // ─── Real-time Subscriptions ────────────────────────
   useEffect(() => {
-    if (!roomId || !user) return;
+    if (!roomId || !user || !isParticipant) return;
 
     // Presence channel
     const presenceChannel = supabase.channel(`room-presence-${roomId}`);
@@ -459,6 +473,12 @@ const CollaborationRoom = () => {
       }, async () => {
         const { data } = await supabase
           .from('room_participants').select('*').eq('room_id', roomId);
+        if (data && !data.some(member => member.user_id === user.id)) {
+          setIsParticipant(false);
+          setRoom(null);
+          setRoomFailure('Your room membership has ended.');
+          return;
+        }
         if (data) {
           const userIds = data.map(p => p.user_id);
           const { data: profiles } = await supabase
@@ -478,7 +498,7 @@ const CollaborationRoom = () => {
       supabase.removeChannel(filesChannel);
       supabase.removeChannel(participantsChannel);
     };
-  }, [roomId, user, userName, resetIdleTimers]);
+  }, [roomId, user, userName, resetIdleTimers, isParticipant]);
 
   // ─── Typing broadcast ──────────────────────────────
   const broadcastTyping = useCallback(async (isTyping: boolean) => {
@@ -697,11 +717,12 @@ const CollaborationRoom = () => {
     );
   }
 
-  if (!room) {
+  if (!room || !isParticipant) {
     return (
       <div className="min-h-screen bg-[#1e1e1e] flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl text-white mb-4">Room not found</h1>
+          <h1 className="text-2xl text-white mb-4">{roomFailure ?? 'Room not found'}</h1>
+          {roomFailure && <Button className="mr-2" onClick={() => setAttempt(n => n + 1)}>Try again</Button>}
           <Button onClick={() => navigate('/collaborate')}><ArrowLeft className="h-4 w-4 mr-2" />Back</Button>
         </div>
       </div>

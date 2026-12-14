@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { cpSync, mkdirSync } from "node:fs";
+import { version as monacoVersion } from "monaco-editor/package.json";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -10,6 +12,20 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     react(),
+    {
+      name: "local-monaco",
+      apply: "build",
+      writeBundle({ dir }) {
+        if (!dir) throw new Error("Missing editor output directory");
+        const source = path.resolve(import.meta.dirname, "node_modules/monaco-editor");
+        const dest = path.join(dir, "monaco", monacoVersion);
+        mkdirSync(dest, { recursive: true });
+        cpSync(path.join(source, "min/vs"), path.join(dest, "vs"), { recursive: true });
+        for (const notice of ["LICENSE", "ThirdPartyNotices.txt"]) {
+          cpSync(path.join(source, notice), path.join(dest, notice));
+        }
+      },
+    },
     {
       name: "site-metadata",
       transformIndexHtml(html) {

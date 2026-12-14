@@ -1,5 +1,5 @@
 import React from 'react';
-import Editor from '@monaco-editor/react';
+import Editor from '@/lib/localEditor';
 import { ProjectFile } from '@/pages/Editor';
 import { FileCode } from 'lucide-react';
 

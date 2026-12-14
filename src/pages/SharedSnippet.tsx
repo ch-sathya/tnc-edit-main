@@ -39,13 +39,15 @@ const SharedSnippet: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [resultTab, setResultTab] = useState('output');
+  const [completed, setCompleted] = useState(false);
   const [output, setOutput] = useState('');
   const [errors, setErrors] = useState('');
   const [executionTime, setExecutionTime] = useState(0);
   const [stdinInput, setStdinInput] = useState('');
   const [showInput, setShowInput] = useState(false);
 
-  const supportsInput = snippet ? ['javascript', 'typescript', 'python', 'shell', 'bash'].includes(snippet.language.toLowerCase()) : false;
+  const supportsInput = snippet ? ['javascript', 'typescript'].includes(snippet.language.toLowerCase()) : false;
 
   useEffect(() => {
     const fetchSnippet = async () => {
@@ -87,6 +89,9 @@ const SharedSnippet: React.FC = () => {
     if (!snippet) return;
 
     setIsRunning(true);
+    setCompleted(false);
+    setExecutionTime(0);
+    setResultTab('output');
     setOutput('');
     setErrors('');
     const startTime = Date.now();
@@ -96,15 +101,18 @@ const SharedSnippet: React.FC = () => {
       
       if (result.success) {
         setOutput(result.output);
+        setCompleted(true);
         toast({
           title: "Code executed successfully",
           description: `Completed in ${result.executionTime}ms`
         });
       } else {
+        setResultTab('errors');
         setErrors(result.error || 'Execution failed');
       }
-    } catch (error) {
-      setErrors((error as Error).message);
+    } catch {
+      setResultTab('errors');
+      setErrors('Execution failed. Please try again.');
       toast({
         title: "Execution failed",
         description: "Check the errors tab for details",
@@ -271,7 +279,7 @@ const SharedSnippet: React.FC = () => {
                 </Collapsible>
               )}
 
-              <Tabs defaultValue="output" className="w-full">
+              <Tabs value={resultTab} onValueChange={setResultTab} className="w-full">
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="output" className="flex items-center gap-2">
                     <CheckCircle className="h-3 w-3" />
@@ -289,7 +297,7 @@ const SharedSnippet: React.FC = () => {
                       <pre className="whitespace-pre-wrap text-foreground">{output}</pre>
                     ) : (
                       <div className="text-muted-foreground italic">
-                        {isRunning ? 'Executing code...' : 'Click "Run" to execute the code.'}
+                        {isRunning ? 'Executing code...' : completed ? 'Completed without output.' : 'Click "Run" to execute the code.'}
                       </div>
                     )}
                   </div>
