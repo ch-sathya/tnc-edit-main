@@ -8,7 +8,7 @@ import type {
 
 class NewsErrorClass extends Error implements NewsError {
   code?: string;
-  details?: any;
+  details?: unknown;
 
   constructor(error: NewsError) {
     super(error.message);
@@ -184,7 +184,7 @@ export const fetchNews = async (options: NewsQueryOptions = {}): Promise<NewsRes
 
     const limit = options.limit ?? 12;
     const offset = options.offset ?? (options.cursor ? parseInt(options.cursor, 10) || 0 : 0);
-    let q = (supabase as any)
+    let q = (supabase)
       .from('news')
       .select('id,title,content,excerpt,category,tags,image_url,source_url,source,featured,created_at', { count: 'exact' })
       .eq('published', true)
@@ -221,7 +221,7 @@ export const fetchNews = async (options: NewsQueryOptions = {}): Promise<NewsRes
   }
 };
 
-const mapNewsRecord = (record: any): NewsArticle => ({
+const mapNewsRecord = (record: Partial<import('@/integrations/supabase/types').Tables<'news'>>): NewsArticle => ({
   id: record.id,
   title: record.title,
   summary: record.excerpt || record.content?.slice(0, 200) || '',
@@ -229,7 +229,7 @@ const mapNewsRecord = (record: any): NewsArticle => ({
   author: record.source || 'The Night Club',
   published_at: record.created_at,
   source_url: record.source_url || '',
-  category: record.category || 'tech',
+  category: (['ai', 'development', 'software', 'industry'] as const).find(value => value === record.category) ?? 'tech',
   tags: record.tags || [],
   image_url: record.image_url || undefined,
   read_time: Math.max(1, Math.round((record.content || '').split(/\s+/).length / 200)),
@@ -240,7 +240,7 @@ const mapNewsRecord = (record: any): NewsArticle => ({
  */
 export const fetchNewsArticle = async (articleId: string): Promise<NewsArticle | null> => {
   try {
-    const { data, error } = await (supabase as any)
+    const { data, error } = await (supabase)
       .from('news')
       .select('id,title,content,excerpt,category,tags,image_url,source_url,source,created_at')
       .eq('id', articleId)

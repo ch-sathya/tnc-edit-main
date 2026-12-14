@@ -43,13 +43,7 @@ export const UserProfileModal = ({ userId, open, onOpenChange, onMessage }: User
   const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending_sent' | 'pending_received' | 'connected'>('none');
   const [sendingRequest, setSendingRequest] = useState(false);
 
-  useEffect(() => {
-    if (open && userId) {
-      fetchProfile();
-    }
-  }, [open, userId]);
-
-  const fetchProfile = async () => {
+  const fetchProfile = React.useCallback(async () => {
     if (!userId) return;
 
     try {
@@ -92,7 +86,15 @@ export const UserProfileModal = ({ userId, open, onOpenChange, onMessage }: User
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId, user, toast]);
+
+  useEffect(() => {
+    if (open && userId) {
+      fetchProfile();
+    }
+  }, [fetchProfile, open, userId]);
+
+
 
   const sendConnectionRequest = async () => {
     if (!user || !userId) return;

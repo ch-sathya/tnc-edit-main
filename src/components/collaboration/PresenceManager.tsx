@@ -1,3 +1,5 @@
+const IDLE_TIMEOUT = 5 * 60 * 1000; // 5 minutes
+const AWAY_TIMEOUT = 15 * 60 * 1000; // 15 minutes
 import React, { useEffect, useCallback, useRef } from 'react';
 import { CollaborationUser } from '@/types/collaboration';
 
@@ -27,8 +29,6 @@ export const PresenceManager: React.FC<PresenceManagerProps> = ({
   const keyboardActivityRef = useRef<number>(0);
   
   // Activity detection timeouts
-  const IDLE_TIMEOUT = 5 * 60 * 1000; // 5 minutes
-  const AWAY_TIMEOUT = 15 * 60 * 1000; // 15 minutes
 
   // Track user activity and update status
   const updateUserActivity = useCallback((userId: string) => {
@@ -166,12 +166,13 @@ export const PresenceManager: React.FC<PresenceManagerProps> = ({
 
   // Cleanup on unmount
   useEffect(() => {
+    const trackers = activityTrackersRef.current;
     return () => {
-      activityTrackersRef.current.forEach(tracker => {
+      trackers.forEach(tracker => {
         if (tracker.idleTimeout) clearTimeout(tracker.idleTimeout);
         if (tracker.awayTimeout) clearTimeout(tracker.awayTimeout);
       });
-      activityTrackersRef.current.clear();
+      trackers.clear();
     };
   }, []);
 

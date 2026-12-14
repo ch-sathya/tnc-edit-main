@@ -39,13 +39,7 @@ const Connections = () => {
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [chatWithUser, setChatWithUser] = useState<Connection['profile'] | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      fetchConnections();
-    }
-  }, [user, authLoading]);
-
-  const fetchConnections = async () => {
+  const fetchConnections = React.useCallback(async () => {
     if (!user) return;
 
     try {
@@ -107,7 +101,15 @@ const Connections = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, toast]);
+
+  useEffect(() => {
+    if (user) {
+      fetchConnections();
+    }
+  }, [fetchConnections, user, authLoading]);
+
+
 
   const handleConnectionAction = async (connectionId: string, action: 'accept' | 'reject') => {
     try {

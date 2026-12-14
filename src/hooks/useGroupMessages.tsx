@@ -1,3 +1,5 @@
+import type { GroupMessagesResponse } from '@/types/community';
+import type { InfiniteData } from '@tanstack/react-query';
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import {
@@ -43,7 +45,7 @@ export const useGroupMessages = (
     enabled: !!groupId && !!user?.id,
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string; status?: number }) => {
       // Don't retry auth errors, but retry network/server errors
       if (error?.message?.includes('authenticated')) {
         return false;
@@ -102,7 +104,7 @@ export const useSendGroupMessage = () => {
       // Add the new message to the cache
       queryClient.setQueryData(
         groupMessagesKeys.list(newMessage.group_id, user?.id),
-        (oldData: any) => {
+        (oldData: GroupMessagesResponse) => {
           if (!oldData) return { messages: [newMessage], total: 1, hasMore: false };
           return {
             ...oldData,
@@ -115,7 +117,7 @@ export const useSendGroupMessage = () => {
       // Also update infinite query cache
       queryClient.setQueryData(
         groupMessagesKeys.infinite(newMessage.group_id, user?.id),
-        (oldData: any) => {
+        (oldData: InfiniteData<GroupMessagesResponse>) => {
           if (!oldData) return {
             pages: [{ messages: [newMessage], total: 1, hasMore: false }],
             pageParams: [undefined]
@@ -136,7 +138,7 @@ export const useSendGroupMessage = () => {
         }
       );
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to send message';
       toast.error(message);
     },
@@ -166,7 +168,7 @@ export const useDeleteGroupMessage = () => {
       
       toast.success('Message deleted successfully');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to delete message';
       toast.error(message);
     },
@@ -179,7 +181,7 @@ export const useDeleteGroupMessage = () => {
 export const useGroupMessagesSubscription = (groupId: string) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const channelRef = useRef<any>(null);
+  const channelRef = useRef<import('@supabase/supabase-js').RealtimeChannel>(null);
 
   useEffect(() => {
     if (!groupId || !user?.id) return;
@@ -191,7 +193,7 @@ export const useGroupMessagesSubscription = (groupId: string) => {
       // Add the new message to the cache
       queryClient.setQueryData(
         groupMessagesKeys.list(groupId, user.id),
-        (oldData: any) => {
+        (oldData: GroupMessagesResponse) => {
           if (!oldData) return { messages: [message], total: 1, hasMore: false };
           
           // Check if message already exists to avoid duplicates
@@ -209,7 +211,7 @@ export const useGroupMessagesSubscription = (groupId: string) => {
       // Also update infinite query cache
       queryClient.setQueryData(
         groupMessagesKeys.infinite(groupId, user.id),
-        (oldData: any) => {
+        (oldData: InfiniteData<GroupMessagesResponse>) => {
           if (!oldData) return {
             pages: [{ messages: [message], total: 1, hasMore: false }],
             pageParams: [undefined]
@@ -236,7 +238,7 @@ export const useGroupMessagesSubscription = (groupId: string) => {
       );
     };
 
-    const handleError = (error: any) => {
+    const handleError = (error: Error & { code?: string; status?: number }) => {
       console.error('Real-time subscription error:', error);
       toast.error('Lost connection to chat. Messages may not update in real-time.');
     };

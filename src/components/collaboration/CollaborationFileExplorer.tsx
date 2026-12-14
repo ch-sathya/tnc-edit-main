@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useLatestHandler } from '@/hooks/useLatestHandler';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -72,19 +73,7 @@ export const CollaborationFileExplorer: React.FC<CollaborationFileExplorerProps>
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load files on component mount and when groupId changes
-  useEffect(() => {
-    if (groupId) {
-      loadFiles();
-      setupRealtimeSubscription();
-    }
-  }, [groupId]);
-
-  // Update file tree when files change
-  useEffect(() => {
-    setFileTree(buildFileTree(files));
-  }, [files]);
-
-  const loadFiles = async () => {
+  const loadFiles = useLatestHandler(async () => {
     try {
       setLoading(true);
       const filesData = await collaborationFileService.getFiles(groupId);
@@ -105,14 +94,23 @@ export const CollaborationFileExplorer: React.FC<CollaborationFileExplorerProps>
     } finally {
       setLoading(false);
     }
-  };
+  });
 
-  const setupRealtimeSubscription = useCallback(() => {
-    return collaborationFileService.subscribeToFileChanges(groupId, (payload) => {
-      console.log('File change received:', payload);
-      loadFiles(); // Refresh files list
-    });
-  }, [groupId]);
+  useEffect(() => {
+    if (groupId) {
+      loadFiles();
+      return collaborationFileService.subscribeToFileChanges(groupId, () => void loadFiles());
+    }
+  }, [groupId, loadFiles]);
+
+  // Update file tree when files change
+  useEffect(() => {
+    setFileTree(buildFileTree(files));
+  }, [files]);
+
+
+
+
 
   const buildFileTree = (files: CollaborationFile[]): FileTreeNode[] => {
     const tree: FileTreeNode[] = [];

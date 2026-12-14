@@ -26,7 +26,7 @@ interface FileTemplatesModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreateFile: (name: string, path: string, content: string, language: string) => Promise<void>;
-  onCreateProject?: (structure: any) => Promise<void>;
+  onCreateProject?: (structure: ReturnType<typeof fileAccessibilityService.getProjectStructures>[number]) => Promise<void>;
 }
 
 interface TemplateVariables {
@@ -144,7 +144,7 @@ export const FileTemplatesModal: React.FC<FileTemplatesModalProps> = ({
     }
   };
 
-  const handleCreateProject = async (structure: any) => {
+  const handleCreateProject = async (structure: ReturnType<typeof fileAccessibilityService.getProjectStructures>[number]) => {
     if (!onCreateProject) {
       toast({
         title: "Not supported",
@@ -409,7 +409,7 @@ export const FileTemplatesModal: React.FC<FileTemplatesModalProps> = ({
                           </div>
                           <div className="text-sm font-medium mt-3">Files:</div>
                           <div className="text-xs text-muted-foreground">
-                            {structure.files.map((file: any) => (
+                            {structure.files.map((file) => (
                               <div key={file.path} className="flex items-center gap-1">
                                 <FileText className="h-3 w-3" />
                                 {file.path}

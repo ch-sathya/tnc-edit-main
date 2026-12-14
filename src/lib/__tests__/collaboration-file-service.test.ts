@@ -59,12 +59,12 @@ describe('CollaborationFileService', () => {
         version: 1,
       };
 
-      (supabase.auth.getUser as any).mockResolvedValue({
+      vi.mocked(supabase.auth.getUser, { partial: true, deep: true }).mockResolvedValue({
         data: { user: mockUser },
         error: null,
       });
 
-      (supabase.from as any).mockReturnValue({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValue({
         insert: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({
@@ -101,12 +101,12 @@ describe('CollaborationFileService', () => {
         version: 1,
       };
 
-      (supabase.auth.getUser as any).mockResolvedValue({
+      vi.mocked(supabase.auth.getUser, { partial: true, deep: true }).mockResolvedValue({
         data: { user: mockUser },
         error: null,
       });
 
-      (supabase.from as any).mockReturnValue({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValue({
         insert: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({
@@ -143,12 +143,12 @@ describe('CollaborationFileService', () => {
         version: 1,
       };
 
-      (supabase.auth.getUser as any).mockResolvedValue({
+      vi.mocked(supabase.auth.getUser, { partial: true, deep: true }).mockResolvedValue({
         data: { user: mockUser },
         error: null,
       });
 
-      (supabase.from as any).mockReturnValue({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValue({
         insert: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({
@@ -173,7 +173,7 @@ describe('CollaborationFileService', () => {
 
   describe('File Operations', () => {
     it('should handle authentication errors', async () => {
-      (supabase.auth.getUser as any).mockResolvedValue({
+      vi.mocked(supabase.auth.getUser, { partial: true, deep: true }).mockResolvedValue({
         data: { user: null },
         error: new Error('Not authenticated'),
       });
@@ -192,12 +192,12 @@ describe('CollaborationFileService', () => {
     it('should handle duplicate file path errors', async () => {
       const mockUser = { id: '550e8400-e29b-41d4-a716-446655440000' };
 
-      (supabase.auth.getUser as any).mockResolvedValue({
+      vi.mocked(supabase.auth.getUser, { partial: true, deep: true }).mockResolvedValue({
         data: { user: mockUser },
         error: null,
       });
 
-      (supabase.from as any).mockReturnValue({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValue({
         insert: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({
@@ -242,7 +242,7 @@ describe('CollaborationFileService', () => {
       };
 
       // Mock getFile
-      (supabase.from as any).mockReturnValueOnce({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValueOnce({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({
@@ -254,7 +254,7 @@ describe('CollaborationFileService', () => {
       });
 
       // Mock update
-      (supabase.from as any).mockReturnValueOnce({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValueOnce({
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             select: vi.fn().mockReturnValue({
@@ -290,7 +290,7 @@ describe('CollaborationFileService', () => {
         version: 2, // Current version is 2
       };
 
-      (supabase.from as any).mockReturnValue({
+      vi.mocked(supabase.from, { partial: true }).mockReturnValue({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             single: vi.fn().mockResolvedValue({

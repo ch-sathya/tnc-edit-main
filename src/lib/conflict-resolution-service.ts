@@ -1,20 +1,8 @@
 import { OperationalTransform, OperationConflict } from './operational-transform';
 import { EditorChange } from '@/types/collaboration';
-import { supabase } from '@/integrations/supabase/client';
+import { groupFiles as supabase } from '@/lib/groupFileClient';
 
-// Define the row type manually since the table was just created
-interface FileChangeRow {
-  id: string;
-  file_id: string;
-  user_id: string;
-  operation_type: string;
-  position_start: number;
-  position_end: number | null;
-  content: string | null;
-  version: number;
-  timestamp: string;
-  applied: boolean;
-}
+import type { FileChangeRow } from './groupFileClient';
 
 /**
  * Service for handling conflict resolution in collaborative editing
@@ -171,7 +159,7 @@ export class ConflictResolutionService {
   }> {
     // Get server changes since our last sync
     const { data: serverChanges, error } = await supabase
-      .from('file_changes' as any)
+      .from('file_changes')
       .select('*')
       .eq('file_id', fileId)
       .gt('version', serverVersion)

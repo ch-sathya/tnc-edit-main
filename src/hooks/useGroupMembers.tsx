@@ -65,7 +65,7 @@ export const useUpdateMemberRole = () => {
       queryClient.invalidateQueries({ queryKey: communityGroupsKeys.lists() });
       toast.success('Member role updated successfully');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       toast.error(error?.message || 'Failed to update member role');
     },
   });
@@ -90,7 +90,7 @@ export const useRemoveMember = () => {
       queryClient.invalidateQueries({ queryKey: communityGroupsKeys.lists() });
       toast.success('Member removed from group');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       toast.error(error?.message || 'Failed to remove member');
     },
   });
@@ -116,7 +116,7 @@ export const useTransferOwnership = () => {
       queryClient.invalidateQueries({ queryKey: communityGroupsKeys.details() });
       toast.success('Ownership transferred successfully');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       toast.error(error?.message || 'Failed to transfer ownership');
     },
   });

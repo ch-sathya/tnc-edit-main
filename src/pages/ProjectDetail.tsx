@@ -50,13 +50,7 @@ const ProjectDetail = () => {
 
   const isOwner = user?.id === project?.user_id;
 
-  useEffect(() => {
-    if (projectId) {
-      fetchProject();
-    }
-  }, [projectId]);
-
-  const fetchProject = async () => {
+  const fetchProject = React.useCallback(async () => {
     try {
       setLoading(true);
       setLoadError(false);
@@ -101,7 +95,15 @@ const ProjectDetail = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [projectId, navigate, toast]);
+
+  useEffect(() => {
+    if (projectId) {
+      fetchProject();
+    }
+  }, [fetchProject, projectId]);
+
+
 
   const handleDelete = async () => {
     if (!project) return;

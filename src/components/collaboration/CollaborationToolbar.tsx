@@ -50,7 +50,7 @@ interface CollaborationToolbarProps {
   onExportSession?: () => void;
   onImportFiles?: () => void;
   onCopySessionLink?: () => void;
-  onSettingsChange?: (settings: any) => void;
+  onSettingsChange?: (settings: CollaborationToolbarProps['settings']) => void;
   onLeaveSession?: () => void;
   className?: string;
 }

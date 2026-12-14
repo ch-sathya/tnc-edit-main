@@ -10,7 +10,7 @@ import type {
 
 class CommunityGroupErrorClass extends Error implements CommunityGroupError {
   code?: string;
-  details?: any;
+  details?: unknown;
 
   constructor(error: CommunityGroupError) {
     super(error.message);

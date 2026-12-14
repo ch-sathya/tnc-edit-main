@@ -80,10 +80,10 @@ export default function UsernameSetup() {
         .eq('user_id', user.id);
       if (error) throw error;
       navigate(returnTo, { replace: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: 'Error',
-        description: error.message,
+        description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
     } finally {
@@ -121,10 +121,10 @@ export default function UsernameSetup() {
       });
 
       navigate(returnTo, { replace: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: 'Error setting username',
-        description: error.message,
+        description: error instanceof Error ? error.message : 'Please try again.',
         variant: 'destructive',
       });
     } finally {

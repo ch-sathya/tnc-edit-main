@@ -45,12 +45,7 @@ export const FollowingFeed: React.FC<FollowingFeedProps> = ({ className = '' }) 
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    fetchFollowData();
-  }, [user]);
-
-  const fetchFollowData = async () => {
+  const fetchFollowData = React.useCallback(async () => {
     if (!user) return;
 
     try {
@@ -93,7 +88,14 @@ export const FollowingFeed: React.FC<FollowingFeedProps> = ({ className = '' }) 
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    fetchFollowData();
+  }, [fetchFollowData, user]);
+
+
 
   const handleFollow = async (targetUserId: string) => {
     if (!user) return;

@@ -184,9 +184,10 @@ export const useCursorManager = ({
 
   // Cleanup timeouts on unmount
   useEffect(() => {
+    const timeouts = typingTimeoutRef.current;
     return () => {
-      typingTimeoutRef.current.forEach(timeout => clearTimeout(timeout));
-      typingTimeoutRef.current.clear();
+      timeouts.forEach(timeout => clearTimeout(timeout));
+      timeouts.clear();
     };
   }, []);
 

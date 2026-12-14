@@ -12,7 +12,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useProfile } from '@/hooks/useProfile';
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
-import { ShareModal, buildProfilePath, buildShareUrl } from '@/components/ShareModal';
+import { ShareModal } from '@/components/ShareModal';
+import { buildProfilePath, buildShareUrl } from '@/lib/shareLinks';
 import { ensureUsername } from '@/lib/ensureUsername';
 import {
   Github,
@@ -76,7 +77,7 @@ interface RecentActivity {
   action: string;
   target_type: string;
   created_at: string;
-  metadata: any;
+  metadata: { name?: string; title?: string };
 }
 
 // Lazy load the heavy project form modal
@@ -392,7 +393,7 @@ const Portfolio = () => {
             </div>
 
             {profile && (
-              <ProfileCompleteness profile={profile as any} onEdit={() => setEditProfileOpen(true)} />
+              <ProfileCompleteness profile={profile} onEdit={() => setEditProfileOpen(true)} />
             )}
 
             {/* Quick Actions */}

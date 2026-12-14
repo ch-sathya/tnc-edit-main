@@ -14,7 +14,7 @@ import {
 vi.mock('@/lib/profileUtils', () => ({ ensureUserProfile: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 
-const mockSupabase = supabase as any;
+const mockSupabase = vi.mocked(supabase, { deep: true, partial: true });
 
 describe('Community Groups Data Access Layer', () => {
   beforeEach(() => {

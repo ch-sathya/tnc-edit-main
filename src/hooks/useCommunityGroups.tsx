@@ -36,7 +36,7 @@ export const useCommunityGroups = () => {
     queryFn: () => fetchCommunityGroups(user?.id),
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string; status?: number }) => {
       // Don't retry if it's a table/permission issue
       if (error?.code === '42P01' || error?.code === 'PGRST116' || error?.message?.includes('relation') || error?.message?.includes('does not exist')) {
         return false;
@@ -65,7 +65,7 @@ export const useCommunityGroup = (groupId: string) => {
     enabled: !!groupId,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
-    retry: (failureCount, error: any) => {
+    retry: (failureCount, error: Error & { code?: string; status?: number }) => {
       // Retry on network errors and server errors
       if (error?.message?.includes('network') || error?.message?.includes('fetch') || error?.status >= 500) {
         return failureCount < 3;
@@ -102,7 +102,7 @@ export const useCreateCommunityGroup = () => {
       
       toast.success('Community group created successfully!');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to create community group';
       toast.error(message);
     },
@@ -135,7 +135,7 @@ export const useUpdateCommunityGroup = () => {
       
       toast.success('Community group updated successfully!');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to update community group';
       toast.error(message);
     },
@@ -165,7 +165,7 @@ export const useDeleteCommunityGroup = () => {
       
       toast.success('Community group deleted successfully!');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to delete community group';
       toast.error(message);
     },
@@ -193,7 +193,7 @@ export const useJoinCommunityGroup = () => {
       
       toast.success('Successfully joined the community group!');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to join community group';
       toast.error(message);
     },
@@ -221,7 +221,7 @@ export const useLeaveCommunityGroup = () => {
       
       toast.success('Successfully left the community group!');
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string; status?: number }) => {
       const message = error?.message || 'Failed to leave community group';
       toast.error(message);
     },

@@ -7,7 +7,7 @@ export interface Operation {
   type: 'retain' | 'insert' | 'delete';
   length?: number;
   text?: string;
-  attributes?: Record<string, any>;
+  attributes?: Record<string, unknown>;
 }
 
 /**

@@ -22,17 +22,19 @@ export const EndorsableSkills: React.FC<Props> = ({ profileUserId, skills }) => 
   const [rows, setRows] = useState<EndorsementRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = async () => {
+
+
+  const load = React.useCallback(async () => {
     const { data } = await supabase
-      .from('skill_endorsements' as any)
+      .from('skill_endorsements')
       .select('skill, endorser_id')
       .eq('profile_user_id', profileUserId);
-    setRows((data as any) || []);
-  };
+    setRows((data) || []);
+  }, [profileUserId]);
 
   useEffect(() => {
     load();
-  }, [profileUserId]);
+  }, [load, profileUserId]);
 
   if (!skills || skills.length === 0) return null;
 
@@ -45,7 +47,7 @@ export const EndorsableSkills: React.FC<Props> = ({ profileUserId, skills }) => 
     try {
       if (mine) {
         const { error } = await supabase
-          .from('skill_endorsements' as any)
+          .from('skill_endorsements')
           .delete()
           .eq('profile_user_id', profileUserId)
           .eq('endorser_id', user.id)
@@ -54,13 +56,13 @@ export const EndorsableSkills: React.FC<Props> = ({ profileUserId, skills }) => 
         setRows(rows.filter((r) => !(r.skill === skill && r.endorser_id === user.id)));
       } else {
         const { error } = await supabase
-          .from('skill_endorsements' as any)
+          .from('skill_endorsements')
           .insert({ profile_user_id: profileUserId, endorser_id: user.id, skill });
         if (error) throw error;
         setRows([...rows, { skill, endorser_id: user.id }]);
       }
-    } catch (e: any) {
-      toast({ title: 'Could not update endorsement', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'Could not update endorsement', description: e instanceof Error ? e.message : 'Please try again.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }

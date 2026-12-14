@@ -53,7 +53,7 @@ export const useRealtimeCode = (roomId: string | undefined, fileId: string | und
           filter: `room_id=eq.${roomId}`,
         },
         (payload) => {
-          const update = payload.new as any;
+          const update = payload.new as { content: string; language: string; updated_by: string };
           // Only update if this change wasn't made by us
           if (update.updated_by !== user?.id) {
             setCode(update.content);

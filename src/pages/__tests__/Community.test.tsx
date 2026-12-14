@@ -20,7 +20,7 @@ vi.mock('@/components/GroupMembersModal', () => ({ default: () => null }));
 vi.mock('@/components/GroupSettingsModal', () => ({ default: () => null }));
 vi.mock('@/components/community/CreatePostModal', () => ({ default: () => null }));
 vi.mock('@/components/CommunityGroupList', () => ({
-  default: ({ onCreateGroup, onGroupSelect }: any) => (
+  default: ({ onCreateGroup, onGroupSelect }: { onCreateGroup: () => void; onGroupSelect: (id: string) => void }) => (
     <div data-testid="community-group-list">
       <button onClick={onCreateGroup} data-testid="create-group-trigger">
         Create Group
@@ -32,7 +32,7 @@ vi.mock('@/components/CommunityGroupList', () => ({
   ),
 }));
 vi.mock('@/components/CreateGroupModal', () => ({
-  default: ({ open, onOpenChange }: any) => (
+  default: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => (
     open ? (
       <div data-testid="create-group-modal">
         <button onClick={() => onOpenChange(false)} data-testid="close-modal">
@@ -43,7 +43,7 @@ vi.mock('@/components/CreateGroupModal', () => ({
   ),
 }));
 vi.mock('@/components/GroupChat', () => ({
-  default: ({ groupId, onBack }: any) => (
+  default: ({ groupId, onBack }: { groupId: string; onBack: () => void }) => (
     <div data-testid="group-chat">
       <span>Chat for group: {groupId}</span>
       <button onClick={onBack} data-testid="back-to-groups">
@@ -58,9 +58,9 @@ vi.mock('sonner', () => ({
   },
 }));
 
-const mockUseAuth = vi.mocked(useAuth);
-const mockUseCommunityGroups = vi.mocked(useCommunityGroups);
-const mockUseCommunityGroup = vi.mocked(useCommunityGroup);
+const mockUseAuth = vi.mocked(useAuth, { deep: true, partial: true });
+const mockUseCommunityGroups = vi.mocked(useCommunityGroups, { deep: true, partial: true });
+const mockUseCommunityGroup = vi.mocked(useCommunityGroup, { deep: true, partial: true });
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -109,21 +109,20 @@ describe('Community Page', () => {
     
     mockUseAuth.mockReturnValue({
       user: mockUser,
-      isLoading: false,
-      error: null,
-    } as any);
+      loading: false,
+    });
 
     mockUseCommunityGroups.mockReturnValue({
       data: [],
       isLoading: false,
       error: null,
-    } as any);
+    });
 
     mockUseCommunityGroup.mockReturnValue({
       data: mockGroup,
       isLoading: false,
       error: null,
-    } as any);
+    });
   });
 
   it('renders community page with header and navigation', () => {
@@ -198,9 +197,8 @@ describe('Community Page', () => {
     // Mock unauthenticated user
     mockUseAuth.mockReturnValue({
       user: null,
-      isLoading: false,
-      error: null,
-    } as any);
+      loading: false,
+    });
 
     render(<Community />, { wrapper: createWrapper() });
 

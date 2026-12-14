@@ -10,7 +10,7 @@ import type {
 
 class GroupMessageErrorClass extends Error implements CommunityGroupError {
   code?: string;
-  details?: any;
+  details?: unknown;
 
   constructor(error: CommunityGroupError) {
     super(error.message);
@@ -276,7 +276,7 @@ export const subscribeToGroupMessages = (
   groupId: string,
   userId: string,
   onMessage: (message: GroupMessage) => void,
-  onError?: (error: any) => void
+  onError?: (error: unknown) => void
 ) => {
   // First verify user is a member (this should be done before calling this function)
   const channel = supabase
@@ -357,7 +357,7 @@ export const subscribeToGroupMessages = (
 /**
  * Unsubscribe from group messages
  */
-export const unsubscribeFromGroupMessages = async (channel: any) => {
+export const unsubscribeFromGroupMessages = async (channel: import('@supabase/supabase-js').RealtimeChannel) => {
   if (channel) {
     await supabase.removeChannel(channel);
   }

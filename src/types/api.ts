@@ -110,7 +110,7 @@ export interface SupabaseListResponse<T> {
 // Real-time Payload Types
 // ============================================================================
 
-export interface RealtimePayload<T = any> {
+export interface RealtimePayload<T = unknown> {
   commit_timestamp: string;
   eventType: 'INSERT' | 'UPDATE' | 'DELETE';
   schema: string;

@@ -1,3 +1,4 @@
+import { useLatestHandler } from '@/hooks/useLatestHandler';
 import React, { useState, useEffect, useRef } from 'react';
 import Editor from '@/lib/localEditor';
 import { Button } from '@/components/ui/button';
@@ -50,7 +51,7 @@ console.log(message);`);
   const [language, setLanguage] = useState('javascript');
   const [isLoading, setIsLoading] = useState(true);
   const [lastUpdateBy, setLastUpdateBy] = useState<string>('');
-  const channelRef = useRef<any>(null);
+  const channelRef = useRef<import('@supabase/supabase-js').RealtimeChannel>(null);
   const isUpdatingRef = useRef(false);
 
   // Convert participants to display users
@@ -60,20 +61,11 @@ console.log(message);`);
     color: getRandomColor(index)
   }));
 
-  useEffect(() => {
-    initializeCodeEditor();
-    return () => {
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-      }
-    };
-  }, [projectId]);
-
   function getRandomColor(index: number): string {
     const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4'];
     return colors[index % colors.length];
   }
-  const initializeCodeEditor = async () => {
+  const initializeCodeEditor = useLatestHandler(async (signal: AbortSignal) => {
     try {
       console.log('Initializing code editor for room:', projectId);
       // Fetch existing code for this room
@@ -88,8 +80,8 @@ console.log(message);`);
         return;
       } 
       
+      if (signal.aborted) return;
       if (codeData) {
-        console.log('Found existing code:', codeData);
         setCode(codeData.content);
         setLanguage(codeData.language);
       } else {
@@ -99,13 +91,23 @@ console.log(message);`);
       }
 
       // Set up real-time subscriptions
-      setupRealtimeSubscriptions();
+      if (!signal.aborted) setupRealtimeSubscriptions();
     } catch (error) {
       console.error('Error initializing code editor:', error);
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
-  };
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void initializeCodeEditor(controller.signal);
+    return () => {
+      controller.abort();
+      if (channelRef.current) void supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
+    };
+  }, [initializeCodeEditor, projectId, currentUser.id]);
 
   const createInitialCode = async () => {
     try {
@@ -138,9 +140,8 @@ console.log(message);`);
         filter: `room_id=eq.${projectId}`
       },
       (payload) => {
-        console.log('Code change received:', payload);
         if (payload.new && !isUpdatingRef.current) {
-          const newData = payload.new as any;
+          const newData = payload.new as { content: string; language: string; updated_by: string };
           if (newData.content !== undefined) {
             setCode(newData.content);
           }

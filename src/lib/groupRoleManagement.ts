@@ -21,63 +21,31 @@ export const fetchGroupMembers = async (groupId: string): Promise<GroupMember[]>
   try {
     const { data, error } = await supabase
       .from('group_memberships')
-      .select(`
-        id,
-        user_id,
-        group_id,
-        role,
-        joined_at,
-        profiles!group_memberships_user_id_fkey (
-          username,
-          display_name,
-          avatar_url
-        )
-      `)
+      .select('id, user_id, group_id, role, joined_at')
       .eq('group_id', groupId)
       .order('joined_at', { ascending: true });
 
     if (error) {
-      // Try alternative query without foreign key hint
-      const { data: altData, error: altError } = await supabase
-        .from('group_memberships')
-        .select('id, user_id, group_id, role, joined_at')
-        .eq('group_id', groupId)
-        .order('joined_at', { ascending: true });
-
-      if (altError) {
-        throw new GroupRoleError('Failed to fetch group members', 'FETCH_MEMBERS_ERROR', altError);
-      }
-
-      // Fetch profiles separately
-      const userIds = altData?.map(m => m.user_id) || [];
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('user_id, username, display_name, avatar_url')
-        .in('user_id', userIds);
-
-      const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
-
-      return (altData || []).map(member => ({
-        ...member,
-        role: (member.role as GroupRole) || 'member',
-        user_profile: profileMap.get(member.user_id) ? {
-          username: profileMap.get(member.user_id)?.username || null,
-          display_name: profileMap.get(member.user_id)?.display_name || null,
-          avatar_url: profileMap.get(member.user_id)?.avatar_url || null,
-        } : undefined,
-      }));
+      throw new GroupRoleError('Failed to fetch group members', 'FETCH_MEMBERS_ERROR', error);
     }
 
+    // Fetch profiles separately
+    const userIds = data?.map(m => m.user_id) || [];
+    if (!userIds.length) return [];
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('user_id, username, display_name, avatar_url')
+      .in('user_id', userIds);
+
+    const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
+
     return (data || []).map(member => ({
-      id: member.id,
-      user_id: member.user_id,
-      group_id: member.group_id,
+      ...member,
       role: (member.role as GroupRole) || 'member',
-      joined_at: member.joined_at,
-      user_profile: member.profiles ? {
-        username: (member.profiles as any).username,
-        display_name: (member.profiles as any).display_name,
-        avatar_url: (member.profiles as any).avatar_url,
+      user_profile: profileMap.get(member.user_id) ? {
+        username: profileMap.get(member.user_id)?.username || null,
+        display_name: profileMap.get(member.user_id)?.display_name || null,
+        avatar_url: profileMap.get(member.user_id)?.avatar_url || null,
       } : undefined,
     }));
   } catch (error) {

@@ -1,19 +1,7 @@
-import { supabase } from '@/integrations/supabase/client';
+import { groupFiles as supabase } from '@/lib/groupFileClient';
 import { CollaborationFile, CreateFileRequest, UpdateFileRequest } from '@/types/collaboration';
 
-// Define the row type manually since the table was just created
-interface CollaborationFileRow {
-  id: string;
-  group_id: string;
-  name: string;
-  path: string;
-  content: string;
-  language: string;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-  version: number;
-}
+import type { CollaborationFileRow } from '@/lib/groupFileClient';
 
 export class CollaborationFileService {
   /**
@@ -21,7 +9,7 @@ export class CollaborationFileService {
    */
   async getFiles(groupId: string): Promise<CollaborationFile[]> {
     const { data, error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .select('*')
       .eq('group_id', groupId)
       .order('path');
@@ -38,7 +26,7 @@ export class CollaborationFileService {
    */
   async getFile(fileId: string): Promise<CollaborationFile | null> {
     const { data, error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .select('*')
       .eq('id', fileId)
       .single();
@@ -76,7 +64,7 @@ export class CollaborationFileService {
     };
 
     const { data, error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .insert([fileData])
       .select()
       .single();
@@ -92,7 +80,7 @@ export class CollaborationFileService {
    * Update file content
    */
   async updateFile(fileId: string, request: UpdateFileRequest): Promise<CollaborationFile> {
-    const updateData: Record<string, any> = {
+    const updateData: Record<string, unknown> = {
       ...(request.content !== undefined && { content: request.content }),
       ...(request.language !== undefined && { language: request.language }),
       version: request.version + 1,
@@ -100,7 +88,7 @@ export class CollaborationFileService {
     };
 
     const { data, error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .update(updateData)
       .eq('id', fileId)
       .select()
@@ -118,7 +106,7 @@ export class CollaborationFileService {
    */
   async deleteFile(fileId: string): Promise<void> {
     const { error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .delete()
       .eq('id', fileId);
 
@@ -132,7 +120,7 @@ export class CollaborationFileService {
    */
   async renameFile(fileId: string, newName: string, newPath: string): Promise<CollaborationFile> {
     const { data, error } = await supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .update({
         name: newName,
         path: newPath,
@@ -154,7 +142,7 @@ export class CollaborationFileService {
    */
   async pathExists(groupId: string, path: string, excludeFileId?: string): Promise<boolean> {
     let query = supabase
-      .from('collaboration_files' as any)
+      .from('collaboration_files')
       .select('id')
       .eq('group_id', groupId)
       .eq('path', path);
@@ -169,7 +157,7 @@ export class CollaborationFileService {
       throw new Error(`Failed to check path existence: ${error.message}`);
     }
 
-    return ((data || []) as any[]).length > 0;
+    return ((data || [])).length > 0;
   }
 
   /**
@@ -177,7 +165,7 @@ export class CollaborationFileService {
    */
   subscribeToFileChanges(
     groupId: string,
-    callback: (payload: any) => void
+    callback: (payload: import('@supabase/supabase-js').RealtimePostgresChangesPayload<import('@/integrations/supabase/types').Tables<'collaboration_files'>>) => void
   ): () => void {
     const channel = supabase.channel(`collaboration_files:${groupId}`);
 

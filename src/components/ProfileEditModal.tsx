@@ -79,8 +79,8 @@ export const ProfileEditModal = ({ open, onOpenChange, profile, userId, onSucces
       if (error) throw error;
       const { data } = supabase.storage.from('avatars').getPublicUrl(path);
       return data.publicUrl;
-    } catch (e: any) {
-      toast({ title: 'Upload failed', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'Upload failed', description: e instanceof Error ? e.message : 'Please try again.', variant: 'destructive' });
       return null;
     } finally {
       setUploading(false);
@@ -119,8 +119,8 @@ export const ProfileEditModal = ({ open, onOpenChange, profile, userId, onSucces
       toast({ title: 'Success', description: 'Profile updated successfully' });
       onSuccess();
       onOpenChange(false);
-    } catch (error: any) {
-      toast({ title: 'Error', description: error.message || 'Failed to update profile', variant: 'destructive' });
+    } catch (error: unknown) {
+      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to update profile', variant: 'destructive' });
     } finally {
       setLoading(false);
     }

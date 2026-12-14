@@ -77,7 +77,7 @@ export const ConflictResolutionModal: React.FC<ConflictResolutionModalProps> = (
     return new Date(timestamp).toLocaleTimeString();
   };
 
-  const getPreviewContent = (operation: any, content: string) => {
+  const getPreviewContent = (operation: OperationConflict['operation1'], content: string) => {
     try {
       // Simple preview - in practice, this would apply the operation to show the result
       const lines = content.split('\n');

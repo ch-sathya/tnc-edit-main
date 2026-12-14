@@ -1,3 +1,4 @@
+import { useLatestHandler } from '@/hooks/useLatestHandler';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,18 +75,7 @@ export const ProjectFileManager: React.FC<ProjectFileManagerProps> = ({
   const [templateReplacements, setTemplateReplacements] = useState<Record<string, string>>({});
 
   // Load data on component mount
-  useEffect(() => {
-    if (groupId) {
-      loadAllData();
-    }
-  }, [groupId]);
-
-  // Filter files when search/filter criteria change
-  useEffect(() => {
-    filterFiles();
-  }, [files, searchQuery, selectedCategory, selectedLanguage, activeTab]);
-
-  const loadAllData = async () => {
+  const loadAllData = useLatestHandler(async () => {
     try {
       setLoading(true);
       
@@ -139,8 +129,15 @@ export const ProjectFileManager: React.FC<ProjectFileManagerProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  });
 
+  useEffect(() => {
+    if (groupId) {
+      loadAllData();
+    }
+  }, [groupId, loadAllData, currentUserId]);
+
+  // Filter files when search/filter criteria change
   const filterFiles = useCallback(() => {
     let filtered = [...files];
 
@@ -149,10 +146,11 @@ export const ProjectFileManager: React.FC<ProjectFileManagerProps> = ({
       case 'bookmarked':
         filtered = filtered.filter(file => file.isBookmarked);
         break;
-      case 'recent':
+      case 'recent': {
         const recentIds = new Set(recentFiles.map(f => f.id));
         filtered = filtered.filter(file => recentIds.has(file.id));
         break;
+      }
       case 'category':
         if (selectedCategory) {
           filtered = filtered.filter(file => file.category === selectedCategory);
@@ -177,6 +175,14 @@ export const ProjectFileManager: React.FC<ProjectFileManagerProps> = ({
 
     setFilteredFiles(filtered);
   }, [files, activeTab, searchQuery, selectedCategory, selectedLanguage, recentFiles]);
+
+  useEffect(() => {
+    filterFiles();
+  }, [filterFiles, files, searchQuery, selectedCategory, selectedLanguage, activeTab]);
+
+
+
+
 
   const handleFileSelect = async (file: CollaborationFile) => {
     onFileSelect(file);

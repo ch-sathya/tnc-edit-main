@@ -43,15 +43,7 @@ const Projects = () => {
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
-  useEffect(() => {
-    filterProjectsData();
-  }, [projects, searchQuery, filterStatus]);
-
-  const fetchProjects = async () => {
+  const fetchProjects = React.useCallback(async () => {
     try {
       setLoading(true);
       
@@ -64,7 +56,7 @@ const Projects = () => {
       if (error) throw error;
 
       const projectsWithCreators = await Promise.all(
-        (data || []).map(async (project: any) => {
+        (data || []).map(async (project) => {
           const { data: creatorProfile } = await supabase
             .from('profiles')
             .select('display_name, username, avatar_url')
@@ -94,9 +86,13 @@ const Projects = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
-  const filterProjectsData = () => {
+  useEffect(() => {
+    fetchProjects();
+  }, [fetchProjects]);
+
+  const filterProjectsData = React.useCallback(() => {
     let filtered = [...projects];
 
     if (searchQuery.trim()) {
@@ -114,7 +110,15 @@ const Projects = () => {
     }
 
     setFilteredProjects(filtered);
-  };
+  }, [projects, searchQuery, filterStatus]);
+
+  useEffect(() => {
+    filterProjectsData();
+  }, [filterProjectsData, projects, searchQuery, filterStatus]);
+
+
+
+
 
   const handleDeleteProject = async () => {
     if (!deletingProject) return;

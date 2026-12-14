@@ -15,8 +15,8 @@ vi.mock('sonner', () => ({
   },
 }));
 
-const mockUseAuth = useAuth as any;
-const mockCommunityGroupsLib = communityGroupsLib as any;
+const mockUseAuth = vi.mocked(useAuth, { partial: true, deep: true });
+const mockCommunityGroupsLib = vi.mocked(communityGroupsLib, { deep: true });
 
 // Test wrapper with QueryClient
 const createWrapper = () => {
@@ -54,7 +54,7 @@ describe('useCommunityGroups hooks', () => {
           id: '1',
           name: 'Test Group',
           description: 'Test Description',
-          owner_id: 'user1',
+          created_by: 'user1',
           created_at: '2024-01-01T00:00:00Z',
           updated_at: '2024-01-01T00:00:00Z',
           member_count: 5,
@@ -120,7 +120,7 @@ describe('useCommunityGroups hooks', () => {
         id: '2',
         name: 'New Group',
         description: 'New Description',
-        owner_id: 'user1',
+        created_by: 'user1',
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
         member_count: 1,

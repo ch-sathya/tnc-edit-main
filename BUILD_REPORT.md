@@ -128,3 +128,11 @@ The release check compares the supplied origin with the local build on six entry
 Production build, TypeScript, 235 tests across 30 suites, branding, the Chromium route suite, isolated database checks, synthetic edge requests and local release identity checks passed. Repository lint remains open at 178 errors and 40 warnings. The largest collaboration bundle still exceeds the Vite warning threshold.
 
 **Release decision — hold.** No hosted migrations, secrets, cron activation, payment processing or traffic changes. The staging rehearsal, data restore, alerts, public origin and release approval described in BETA.md remain outstanding. The access-denied test verifies detection only. It cannot grant access to a private portal.
+
+## Build 20 — 14 December 2026
+
+Cleared 178 ESLint errors and 40 warnings without disabling lint rules. Added strict lint and server compilation to CI. Scoped the older group file service types separately from room files, fixed group profile lookup and edit range comparisons, and cleaned up React subscriptions, timers and component exports. The server tests now use the existing Vitest runner.
+
+Isolated checks cover 235 existing tests and two additional group access tests. Chromium verified sign-up validation, confirmation and reset destinations, recovery retry and the existing route and editor journeys. These checks simulate authentication and do not send email.
+
+Public review uses the existing client configuration. Publishing the frontend does not deploy the database migrations or Edge Functions. Hosted authentication, RLS, multi-user tests, scheduled ingestion, alert delivery and recovery still require independent verification. Keep the production release on hold.

@@ -3,7 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import Navigation from '@/components/Navigation';
-import { ShareModal, buildProfilePath, buildShareUrl } from '@/components/ShareModal';
+import { ShareModal } from '@/components/ShareModal';
+import { buildProfilePath, buildShareUrl } from '@/lib/shareLinks';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -721,7 +722,7 @@ const UserProfile = () => {
         <ProfileEditModal
           open={editOpen}
           onOpenChange={setEditOpen}
-          profile={profile as any}
+          profile={profile}
           userId={profile.user_id}
           onSuccess={fetchUserProfile}
         />

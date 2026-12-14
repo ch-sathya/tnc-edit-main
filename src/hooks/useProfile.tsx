@@ -37,7 +37,7 @@ export const useProfile = () => {
         .eq('user_id', user.id)
         .maybeSingle();
       if (error) throw error;
-      setProfile(data as any);
+      setProfile(data);
     } catch (error) {
       console.error('Error fetching profile:', error);
       setProfile(null);

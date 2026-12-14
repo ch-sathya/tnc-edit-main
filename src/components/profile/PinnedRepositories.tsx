@@ -27,14 +27,16 @@ export const PinnedRepositories: React.FC<{ userId: string; isOwner: boolean }> 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [allRepos, setAllRepos] = useState<Repo[]>([]);
 
-  const load = async () => {
+
+
+  const load = React.useCallback(async () => {
     setLoading(true);
     const { data: pins } = await supabase
-      .from('pinned_repositories' as any)
+      .from('pinned_repositories')
       .select('repository_id, sort_order')
       .eq('user_id', userId)
       .order('sort_order');
-    const ids = (pins as any[] | null)?.map((p) => p.repository_id) || [];
+    const ids = (pins)?.map((p) => p.repository_id) || [];
     if (ids.length === 0) {
       setPinned([]);
       setLoading(false);
@@ -49,11 +51,11 @@ export const PinnedRepositories: React.FC<{ userId: string; isOwner: boolean }> 
       .filter(Boolean) as Repo[];
     setPinned(ordered);
     setLoading(false);
-  };
+  }, [userId]);
 
   useEffect(() => {
     load();
-  }, [userId]);
+  }, [load, userId]);
 
   const openPicker = async () => {
     const { data } = await supabase
@@ -61,21 +63,21 @@ export const PinnedRepositories: React.FC<{ userId: string; isOwner: boolean }> 
       .select('id, name, description, star_count, visibility, tags')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
-    setAllRepos((data as any) || []);
+    setAllRepos((data) || []);
     setPickerOpen(true);
   };
 
   const togglePin = async (repoId: string) => {
     const already = pinned.find((p) => p.id === repoId);
     if (already) {
-      await supabase.from('pinned_repositories' as any).delete().eq('user_id', userId).eq('repository_id', repoId);
+      await supabase.from('pinned_repositories').delete().eq('user_id', userId).eq('repository_id', repoId);
     } else {
       if (pinned.length >= MAX_PINS) {
         toast({ title: `You can pin up to ${MAX_PINS} repositories`, variant: 'destructive' });
         return;
       }
       const { error } = await supabase
-        .from('pinned_repositories' as any)
+        .from('pinned_repositories')
         .insert({ user_id: userId, repository_id: repoId, sort_order: pinned.length });
       if (error) {
         toast({ title: 'Error', description: error.message, variant: 'destructive' });

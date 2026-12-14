@@ -57,7 +57,7 @@ const GroupChat: React.FC<GroupChatProps> = ({ groupId, onBack }) => {
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messagesData?.messages]);
 
   // Focus input on mount
   useEffect(() => {

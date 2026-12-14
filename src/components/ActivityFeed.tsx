@@ -23,7 +23,7 @@ interface ActivityItem {
   action: string;
   target_type: string;
   target_id: string | null;
-  metadata: any;
+  metadata: unknown;
   created_at: string;
   profile?: {
     display_name: string | null;
@@ -110,8 +110,11 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({
     return <Activity className="h-4 w-4 text-muted-foreground" />;
   };
 
-  const getActionText = (action: string, targetType: string, metadata: any) => {
-    const targetName = metadata?.name || metadata?.title || targetType;
+  const getActionText = (action: string, targetType: string, metadata: unknown) => {
+    const fields = metadata && typeof metadata === 'object' ? metadata : {};
+    const name = 'name' in fields && typeof fields.name === 'string' ? fields.name : '';
+    const title = 'title' in fields && typeof fields.title === 'string' ? fields.title : '';
+    const targetName = name || title || targetType;
     
     switch (action) {
       case 'create':

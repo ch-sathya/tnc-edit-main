@@ -241,16 +241,3 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ onComplete }) =>
     document.body
   );
 };
-
-// Hook to manually restart the tour
-export const useOnboardingTour = () => {
-  const { user } = useAuth();
-
-  const resetTour = async () => {
-    if (!user) return;
-    await supabase.from('profiles').update({ onboarding_completed: false }).eq('user_id', user.id);
-    window.location.href = '/portfolio';
-  };
-
-  return { resetTour };
-};

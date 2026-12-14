@@ -1,3 +1,4 @@
+import { describe, test, beforeEach, expect } from 'vitest';
 import { CollaborationSocketServer } from './collaboration-socket-server';
 import { Server } from 'socket.io';
 import { CollaborationUser } from './types';
@@ -6,7 +7,7 @@ import { CollaborationUser } from './types';
 class MockSocket {
   public id: string;
   public data: { userId: string };
-  private events: Map<string, Function> = new Map();
+  private events: Map<string, (value: unknown) => void> = new Map();
   private rooms: Set<string> = new Set();
 
   constructor(id: string) {
@@ -14,18 +15,18 @@ class MockSocket {
     this.data = { userId: id.replace('socket-', 'user-') };
   }
 
-  on(event: string, callback: Function) {
+  on(event: string, callback: (value: unknown) => void) {
     this.events.set(event, callback);
   }
 
-  emit(event: string, data?: any) {
+  emit(event: string, data?: unknown) {
     // Mock emit - in real tests this would be verified
     console.log(`Socket ${this.id} emitting: ${event}`, data);
   }
 
   to(room: string) {
     return {
-      emit: (event: string, data?: any) => {
+      emit: (event: string, data?: unknown) => {
         console.log(`Broadcasting to room ${room}: ${event}`, data);
       }
     };
@@ -41,7 +42,7 @@ class MockSocket {
     console.log(`Socket ${this.id} left room: ${room}`);
   }
 
-  trigger(event: string, data?: any) {
+  trigger(event: string, data?: unknown) {
     const handler = this.events.get(event);
     if (handler) {
       return handler(data);
@@ -50,9 +51,9 @@ class MockSocket {
 }
 
 class MockServer {
-  private connectionHandler?: Function;
+  private connectionHandler?: (value: unknown) => void;
 
-  on(event: string, handler: Function) {
+  on(event: string, handler: (value: unknown) => void) {
     if (event === 'connection') {
       this.connectionHandler = handler;
     }
@@ -60,7 +61,7 @@ class MockServer {
 
   to(room: string) {
     return {
-      emit: (event: string, data?: any) => {
+      emit: (event: string, data?: unknown) => {
         console.log(`Server broadcasting to room ${room}: ${event}`, data);
       }
     };
@@ -81,15 +82,15 @@ describe('CollaborationSocketServer', () => {
 
   beforeEach(() => {
     server = new MockServer();
-    collaborationServer = new CollaborationSocketServer(server as any, {
+    collaborationServer = new CollaborationSocketServer(server as unknown as ConstructorParameters<typeof CollaborationSocketServer>[0], {
       from: (table: string) => ({
         select() { return this; },
         eq() { return this; },
         single: async () => ({ data: table === 'profiles' ? { display_name: 'Test User' } : { role: 'member' } }),
       }),
-    } as any, Object.fromEntries(['roomJoin','typing','cursorUpdate','fileSwitch','selectionUpdate','activity'].map(
+    } as unknown as ConstructorParameters<typeof CollaborationSocketServer>[1], Object.fromEntries(['roomJoin','typing','cursorUpdate','fileSwitch','selectionUpdate','activity'].map(
       key => [key, { isAllowed: () => true }]
-    )) as any);
+    )) as unknown as ConstructorParameters<typeof CollaborationSocketServer>[2]);
     collaborationServer.initialize();
   });
 
@@ -283,75 +284,3 @@ describe('CollaborationSocketServer', () => {
     }).not.toThrow();
   });
 });
-
-// Simple test runner for Node.js environment
-if (require.main === module) {
-  console.log('Running CollaborationSocketServer tests...');
-  
-  // Mock Jest-like functions for simple testing
-  const tests: Array<{ name: string; fn: () => void }> = [];
-  let currentDescribe = '';
-
-  global.describe = (name: string, fn: () => void) => {
-    currentDescribe = name;
-    fn();
-  };
-
-  global.test = (name: string, fn: () => void) => {
-    tests.push({ name: `${currentDescribe}: ${name}`, fn });
-  };
-
-  global.beforeEach = (fn: () => void) => {
-    // Simple beforeEach implementation
-    tests.forEach(test => {
-      const originalFn = test.fn;
-      test.fn = () => {
-        fn();
-        originalFn();
-      };
-    });
-  };
-
-  global.expect = (actual: any) => ({
-    toBeDefined: () => {
-      if (actual === undefined) throw new Error('Expected value to be defined');
-    },
-    toBe: (expected: any) => {
-      if (actual !== expected) throw new Error(`Expected ${actual} to be ${expected}`);
-    },
-    toHaveLength: (expected: number) => {
-      if (actual.length !== expected) throw new Error(`Expected length ${actual.length} to be ${expected}`);
-    },
-    not: {
-      toThrow: () => {
-        try {
-          if (typeof actual === 'function') actual();
-        } catch (error) {
-          throw new Error('Expected function not to throw');
-        }
-      }
-    }
-  });
-
-  // Run the tests
-  const runTests = async () => {
-    let passed = 0;
-    let failed = 0;
-
-    for (const test of tests) {
-      try {
-        test.fn();
-        console.log(`✓ ${test.name}`);
-        passed++;
-      } catch (error) {
-        console.log(`✗ ${test.name}: ${error.message}`);
-        failed++;
-      }
-    }
-
-    console.log(`\nTests completed: ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
-  };
-
-  runTests();
-}

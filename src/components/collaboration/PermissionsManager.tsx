@@ -121,7 +121,7 @@ export const PermissionsManager: React.FC<PermissionsManagerProps> = ({
     onUpdatePermissions?.(userId, { [permission]: value });
   };
 
-  const handleSessionSettingChange = (setting: keyof SessionSettings, value: any) => {
+  const handleSessionSettingChange = (setting: keyof SessionSettings, value: SessionSettings[keyof SessionSettings]) => {
     if (!canManagePermissions) return;
     onUpdateSessionSettings?.({ [setting]: value });
   };

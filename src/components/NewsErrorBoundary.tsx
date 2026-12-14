@@ -87,8 +87,8 @@ const NewsErrorBoundary: React.FC<NewsErrorBoundaryProps> = ({
         console.error(`News ${feature} error:`, error, errorInfo);
         
         // Could send to analytics service
-        if (typeof window !== 'undefined' && (window as any).gtag) {
-          (window as any).gtag('event', 'exception', {
+        if (typeof window !== 'undefined' && (window as Window & { gtag?: (event: string, name: string, data: object) => void }).gtag) {
+          (window as Window & { gtag?: (event: string, name: string, data: object) => void }).gtag('event', 'exception', {
             description: `News ${feature} error: ${error.message}`,
             fatal: false,
           });

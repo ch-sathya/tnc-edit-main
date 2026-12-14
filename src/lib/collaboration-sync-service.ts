@@ -1,3 +1,4 @@
+import type { CollaborationFileRow, FileChangeRow } from './groupFileClient';
 import { supabase } from '@/integrations/supabase/client';
 import { 
   CollaborationFile, 
@@ -223,7 +224,7 @@ export class CollaborationSyncService {
             table: 'collaboration_files',
             filter: `group_id=eq.${groupId}`,
           },
-          (payload: RealtimePostgresChangesPayload<any>) => {
+          (payload: RealtimePostgresChangesPayload<CollaborationFileRow>) => {
             this.handleFileChange(payload);
           }
         )
@@ -234,7 +235,7 @@ export class CollaborationSyncService {
             schema: 'public',
             table: 'file_changes',
           },
-          (payload: RealtimePostgresChangesPayload<any>) => {
+          (payload: RealtimePostgresChangesPayload<FileChangeRow>) => {
             this.handleFileChangeEvent(payload);
           }
         )
@@ -274,7 +275,7 @@ export class CollaborationSyncService {
   /**
    * Handles file change events from real-time subscription
    */
-  private handleFileChange(payload: RealtimePostgresChangesPayload<any>): void {
+  private handleFileChange(payload: RealtimePostgresChangesPayload<CollaborationFileRow>): void {
     try {
       switch (payload.eventType) {
         case 'INSERT':
@@ -307,7 +308,7 @@ export class CollaborationSyncService {
   /**
    * Handles file change events for operational transformation
    */
-  private async handleFileChangeEvent(payload: RealtimePostgresChangesPayload<any>): Promise<void> {
+  private async handleFileChangeEvent(payload: RealtimePostgresChangesPayload<FileChangeRow>): Promise<void> {
     try {
       if (payload.eventType === 'INSERT' && payload.new) {
         const change = payload.new;
@@ -417,7 +418,7 @@ export class CollaborationSyncService {
   /**
    * Detects conflicts between a new change and existing changes
    */
-  private async detectConflicts(fileId: string, newChange: any): Promise<EditorChange[]> {
+  private async detectConflicts(fileId: string, newChange: FileChangeRow): Promise<EditorChange[]> {
     try {
       const pendingChanges = await collaborationFileService.getPendingChanges(fileId);
       const conflicts: EditorChange[] = [];
@@ -469,12 +470,16 @@ export class CollaborationSyncService {
   /**
    * Checks if two changes overlap
    */
-  private changesOverlap(change1: EditorChange, change2: any): boolean {
+  private changesOverlap(change1: EditorChange, change2: FileChangeRow | EditorChange): boolean {
     // Simplified overlap detection
     const c1Start = (change1.range.startLineNumber - 1) * 1000 + change1.range.startColumn;
     const c1End = (change1.range.endLineNumber - 1) * 1000 + change1.range.endColumn;
-    const c2Start = change2.position_start || 0;
-    const c2End = change2.position_end || c2Start;
+    const c2Start = 'range' in change2
+      ? (change2.range.startLineNumber - 1) * 1000 + change2.range.startColumn
+      : change2.position_start ?? 0;
+    const c2End = 'range' in change2
+      ? (change2.range.endLineNumber - 1) * 1000 + change2.range.endColumn
+      : change2.position_end ?? c2Start;
 
     return !(c1End <= c2Start || c2End <= c1Start);
   }
@@ -507,7 +512,7 @@ export class CollaborationSyncService {
   /**
    * Maps database row to CollaborationFile
    */
-  private mapRowToCollaborationFile(row: any): CollaborationFile {
+  private mapRowToCollaborationFile(row: CollaborationFileRow): CollaborationFile {
     return {
       id: row.id,
       groupId: row.group_id,

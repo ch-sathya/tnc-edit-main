@@ -56,11 +56,11 @@ vi.mock('@/integrations/supabase/client', () => {
     let end = Number.POSITIVE_INFINITY;
 
     const execute = () => {
-      let matches = rows.filter(row => filters.every(([key, value]) => (row as any)[key] === value));
+      let matches = rows.filter(row => filters.every(([key, value]) => row[key as keyof typeof row] === value));
       if (search) {
         const [key, pattern] = search;
         const query = pattern.replace(/^%|%$/g, '').toLowerCase();
-        matches = matches.filter(row => String((row as any)[key] ?? '').toLowerCase().includes(query));
+        matches = matches.filter(row => String(row[key as keyof typeof row] ?? '').toLowerCase().includes(query));
       }
       matches.sort((a, b) => b.created_at.localeCompare(a.created_at));
       const count = matches.length;

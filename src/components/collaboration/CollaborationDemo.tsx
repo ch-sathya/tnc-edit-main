@@ -28,7 +28,7 @@ export const CollaborationDemo: React.FC = () => {
   const [userName, setUserName] = useState('Demo User');
   const [isInRoom, setIsInRoom] = useState(false);
   const [activeUsers, setActiveUsers] = useState<CollaborationUser[]>([]);
-  const [cursors, setCursors] = useState<any[]>([]);
+  const [cursors, setCursors] = useState<import('../../../server/types').CursorPosition[]>([]);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
 
   // Set up event listeners

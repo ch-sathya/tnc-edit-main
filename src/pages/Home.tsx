@@ -29,7 +29,7 @@ const Home: React.FC = () => {
       try {
         const [profileCount, projectCount, roomCount] = await Promise.all([
           supabase.from('profiles').select('*', { count: 'exact', head: true }),
-          supabase.from('projects' as any).select('*', { count: 'exact', head: true }).eq('status', 'published'),
+          supabase.from('projects').select('*', { count: 'exact', head: true }).eq('status', 'published'),
           user
             ? supabase.from('collaboration_rooms').select('*', { count: 'exact', head: true })
             : Promise.resolve({ count: 0 } as { count: number })
@@ -46,7 +46,7 @@ const Home: React.FC = () => {
       }
     };
     fetchStats();
-  }, []);
+  }, [user]);
 
   const features = [
     { icon: <User className="h-6 w-6" />, title: "Developer Portfolios", description: "Create beautiful portfolio pages to showcase your projects and skills to the world.", status: "available" as const },

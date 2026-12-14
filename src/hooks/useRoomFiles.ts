@@ -83,7 +83,7 @@ export const useRoomFiles = (roomId: string | undefined) => {
         .update({ 
           content, 
           updated_at: new Date().toISOString(),
-          version: files.find(f => f.id === fileId)?.version! + 1 || 1
+          version: (files.find(f => f.id === fileId)?.version ?? 0) + 1
         })
         .eq('id', fileId);
 
@@ -150,7 +150,7 @@ export const useRoomFiles = (roomId: string | undefined) => {
               prev.map((f) => (f.id === updatedFile.id ? updatedFile : f))
             );
           } else if (payload.eventType === 'DELETE') {
-            const deletedId = (payload.old as any).id;
+            const deletedId = (payload.old as { id: string }).id;
             setFiles((prev) => prev.filter((f) => f.id !== deletedId));
           }
         }

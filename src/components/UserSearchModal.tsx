@@ -35,15 +35,7 @@ export const UserSearchModal = ({ open, onOpenChange }: UserSearchModalProps) =>
   const [loading, setLoading] = useState(false);
   const [sendingRequest, setSendingRequest] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (open && searchQuery.trim().length >= 2) {
-      searchUsers();
-    } else if (!searchQuery.trim()) {
-      setUsers([]);
-    }
-  }, [searchQuery, open]);
-
-  const searchUsers = async () => {
+  const searchUsers = React.useCallback(async () => {
     if (!user) return;
     
     try {
@@ -95,7 +87,17 @@ export const UserSearchModal = ({ open, onOpenChange }: UserSearchModalProps) =>
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchQuery, user, toast]);
+
+  useEffect(() => {
+    if (open && searchQuery.trim().length >= 2) {
+      searchUsers();
+    } else if (!searchQuery.trim()) {
+      setUsers([]);
+    }
+  }, [searchUsers, searchQuery, open]);
+
+
 
   const sendConnectionRequest = async (e: React.MouseEvent, targetUserId: string) => {
     e.stopPropagation();

@@ -54,13 +54,7 @@ export const QuickAccessPanel: React.FC<QuickAccessPanelProps> = ({
   const [recentFiles, setRecentFiles] = useState<CollaborationFile[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (groupId && files.length > 0) {
-      loadQuickAccessData();
-    }
-  }, [groupId, currentUserId, files]);
-
-  const loadQuickAccessData = async () => {
+  const loadQuickAccessData = React.useCallback(async () => {
     try {
       setLoading(true);
       
@@ -152,7 +146,15 @@ export const QuickAccessPanel: React.FC<QuickAccessPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [groupId, currentUserId, files, toast]);
+
+  useEffect(() => {
+    if (groupId && files.length > 0) {
+      loadQuickAccessData();
+    }
+  }, [loadQuickAccessData, groupId, currentUserId, files]);
+
+
 
   const handleFileSelect = async (file: CollaborationFile) => {
     onFileSelect(file);

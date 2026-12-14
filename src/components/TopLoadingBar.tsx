@@ -1,3 +1,4 @@
+import { registerLoadingBar } from '@/hooks/useLoadingBar';
 import React, { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -64,29 +65,15 @@ export const TopLoadingBar = () => {
   );
 };
 
-// Hook to manually control loading bar for data fetches
-let globalSetLoading: ((loading: boolean) => void) | null = null;
-
-export const useLoadingBar = () => {
-  return {
-    start: () => globalSetLoading?.(true),
-    complete: () => globalSetLoading?.(false),
-  };
-};
-
 export const TopLoadingBarProvider = ({ children }: { children: React.ReactNode }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  useEffect(() => {
-    globalSetLoading = setIsLoading;
-    return () => {
-      globalSetLoading = null;
-    };
-  }, []);
+  useEffect(() => registerLoadingBar(setIsLoading), []);
 
   useEffect(() => {
+    let reset: ReturnType<typeof setTimeout> | undefined;
     if (isLoading) {
       setProgress(0);
       let currentProgress = 0;
@@ -99,14 +86,13 @@ export const TopLoadingBarProvider = ({ children }: { children: React.ReactNode 
       }, 100);
     } else {
       if (intervalRef.current) clearInterval(intervalRef.current);
-      if (progress > 0) {
-        setProgress(100);
-        setTimeout(() => setProgress(0), 300);
-      }
+      setProgress(value => value > 0 ? 100 : 0);
+      reset = setTimeout(() => setProgress(0), 300);
     }
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
+      clearTimeout(reset);
     };
   }, [isLoading]);
 

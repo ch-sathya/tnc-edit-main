@@ -36,28 +36,31 @@ const fmt = (d: string | null) => (d ? format(new Date(d), 'MMM yyyy') : '');
 
 export const ExperienceSection: React.FC<{ userId: string; isOwner: boolean; showHeading?: boolean; kinds?: Kind[] }> = ({ userId, isOwner, showHeading = true, kinds }) => {
   const { toast } = useToast();
-  const [items, setItems] = useState<ExperienceItem[]>([]);
+  const [entries, setItems] = useState<ExperienceItem[]>([]);
+  const items = kinds ? entries.filter(item => kinds.includes(item.kind)) : entries;
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ExperienceItem | null>(null);
   const [open, setOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
-  const load = async () => {
+
+
+  const load = React.useCallback(async () => {
     setLoading(true);
     const { data } = await supabase
-      .from('user_experience' as any)
+      .from('user_experience')
       .select('*')
       .eq('user_id', userId)
       .order('is_current', { ascending: false })
       .order('start_date', { ascending: false, nullsFirst: false });
-    const all = ((data as any) || []) as ExperienceItem[];
-    setItems(kinds ? all.filter((i) => kinds.includes(i.kind)) : all);
+    const all = ((data) || []) as ExperienceItem[];
+    setItems(all);
     setLoading(false);
-  };
+  }, [userId]);
 
   useEffect(() => {
     load();
-  }, [userId]);
+  }, [load, userId]);
 
   const startAdd = () => {
     setEditing({
@@ -99,8 +102,8 @@ export const ExperienceSection: React.FC<{ userId: string; isOwner: boolean; sho
       description: editing.description || null,
     };
     const { error } = editing.id
-      ? await supabase.from('user_experience' as any).update(payload).eq('id', editing.id)
-      : await supabase.from('user_experience' as any).insert(payload);
+      ? await supabase.from('user_experience').update(payload).eq('id', editing.id)
+      : await supabase.from('user_experience').insert(payload);
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
       return;
@@ -113,7 +116,7 @@ export const ExperienceSection: React.FC<{ userId: string; isOwner: boolean; sho
 
   const remove = async (id: string) => {
     setPendingDelete(null);
-    const { error } = await supabase.from('user_experience' as any).delete().eq('id', id);
+    const { error } = await supabase.from('user_experience').delete().eq('id', id);
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
       return;

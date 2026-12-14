@@ -122,7 +122,7 @@ export class CollaborationClient {
       }
 
       // Update the file
-      const updateData: any = {
+      const updateData: import('@/integrations/supabase/types').TablesUpdate<'collaboration_code'> = {
         updated_by: user.id,
         updated_at: new Date().toISOString(),
       };
@@ -301,7 +301,7 @@ export class CollaborationClient {
   /**
    * Unsubscribe from real-time changes
    */
-  static unsubscribeFromFileChanges(channel: any) {
+  static unsubscribeFromFileChanges(channel: import('@supabase/supabase-js').RealtimeChannel) {
     return supabase.removeChannel(channel);
   }
 

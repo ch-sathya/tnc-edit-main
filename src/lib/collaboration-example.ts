@@ -167,7 +167,7 @@ export class CollaborationExample {
   /**
    * Get group file statistics
    */
-  async getGroupStats(): Promise<any> {
+  async getGroupStats() {
     if (!this.currentGroupId) {
       throw new Error('No group selected');
     }
@@ -180,7 +180,7 @@ export class CollaborationExample {
   /**
    * Get sync queue status
    */
-  getSyncStatus(): any {
+  getSyncStatus() {
     const status = collaborationSyncService.getQueueStatus();
     console.log('Sync status:', status);
     return status;
@@ -224,7 +224,7 @@ export class CollaborationExample {
     // Override in subclass to handle conflicts
   }
 
-  protected onSyncError(error: any): void {
+  protected onSyncError(error: unknown): void {
     // Override in subclass to handle sync errors
   }
 

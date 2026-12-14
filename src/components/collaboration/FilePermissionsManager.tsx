@@ -1,3 +1,4 @@
+import { fetchGroupMembers } from '@/lib/groupRoleManagement';
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,13 +53,7 @@ export const FilePermissionsManager: React.FC<FilePermissionsManagerProps> = ({
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
 
-  useEffect(() => {
-    if (file) {
-      loadPermissionsAndMembers();
-    }
-  }, [file, currentUserId]);
-
-  const loadPermissionsAndMembers = async () => {
+  const loadPermissionsAndMembers = React.useCallback(async () => {
     try {
       setLoading(true);
       
@@ -68,22 +63,7 @@ export const FilePermissionsManager: React.FC<FilePermissionsManagerProps> = ({
       setIsOwner(file.createdBy === currentUserId);
 
       // Load group members
-      const { data: memberships, error } = await supabase
-        .from('group_memberships')
-        .select(`
-          user_id,
-          profiles:user_id (
-            user_id,
-            display_name,
-            username,
-            avatar_url
-          )
-        `)
-        .eq('group_id', file.groupId);
-
-      if (error) {
-        throw new Error(`Failed to load group members: ${error.message}`);
-      }
+      const memberships = await fetchGroupMembers(file.groupId);
 
       // Get group owner
       const { data: group, error: groupError } = await supabase
@@ -96,12 +76,12 @@ export const FilePermissionsManager: React.FC<FilePermissionsManagerProps> = ({
         throw new Error(`Failed to load group info: ${groupError.message}`);
       }
 
-      const members: GroupMember[] = (memberships || []).map((membership: any) => ({
+      const members: GroupMember[] = (memberships || []).map((membership) => ({
         id: membership.user_id,
         userId: membership.user_id,
-        displayName: membership.profiles?.display_name || 'Unknown User',
-        username: membership.profiles?.username || 'unknown',
-        avatarUrl: membership.profiles?.avatar_url,
+        displayName: membership.user_profile?.display_name || 'Unknown User',
+        username: membership.user_profile?.username || 'unknown',
+        avatarUrl: membership.user_profile?.avatar_url,
         isOwner: membership.user_id === group?.created_by
       }));
 
@@ -116,7 +96,15 @@ export const FilePermissionsManager: React.FC<FilePermissionsManagerProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [file, currentUserId, toast]);
+
+  useEffect(() => {
+    if (file) {
+      loadPermissionsAndMembers();
+    }
+  }, [loadPermissionsAndMembers, file, currentUserId]);
+
+
 
   const getPermissionLevel = (userId: string): 'owner' | 'editor' | 'viewer' | 'none' => {
     if (file.createdBy === userId) {

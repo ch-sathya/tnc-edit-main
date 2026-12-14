@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { groupFiles as supabase } from '@/lib/groupFileClient';
 import { 
   CollaborationFile, 
   CreateFileRequest, 
@@ -10,19 +10,7 @@ import {
   validateUpdateFileRequest,
 } from '@/lib/collaboration-schemas';
 
-// Define the row type manually since the table was just created
-interface CollaborationFileRow {
-  id: string;
-  group_id: string;
-  name: string;
-  path: string;
-  content: string;
-  language: string;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-  version: number;
-}
+import type { CollaborationFileRow } from './groupFileClient';
 
 /**
  * Language detection based on file extensions
@@ -150,7 +138,7 @@ export class CollaborationFileService {
 
       // Insert file into database using type assertion
       const { data, error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .insert({
           group_id: validatedRequest.groupId,
           name: validatedRequest.name,
@@ -184,7 +172,7 @@ export class CollaborationFileService {
   async getFile(fileId: string): Promise<CollaborationFile | null> {
     try {
       const { data, error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .select('*')
         .eq('id', fileId)
         .single();
@@ -211,7 +199,7 @@ export class CollaborationFileService {
   async getFilesByGroup(groupId: string): Promise<CollaborationFile[]> {
     try {
       const { data, error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .select('*')
         .eq('group_id', groupId)
         .order('updated_at', { ascending: false });
@@ -251,7 +239,7 @@ export class CollaborationFileService {
       }
 
       // Prepare update data
-      const updateData: Record<string, any> = {
+      const updateData: Record<string, unknown> = {
         version: currentFile.version + 1,
         updated_at: new Date().toISOString(),
       };
@@ -266,7 +254,7 @@ export class CollaborationFileService {
 
       // Update file in database
       const { data, error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .update(updateData)
         .eq('id', fileId)
         .select()
@@ -291,7 +279,7 @@ export class CollaborationFileService {
   async deleteFile(fileId: string): Promise<void> {
     try {
       const { error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .delete()
         .eq('id', fileId);
 
@@ -342,7 +330,7 @@ export class CollaborationFileService {
 
       // Update the file
       const { error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .update({
           content,
           version: newVersion,
@@ -369,7 +357,7 @@ export class CollaborationFileService {
   async getPendingChanges(fileId: string): Promise<FileChange[]> {
     try {
       const { data, error } = await supabase
-        .from('file_changes' as any)
+        .from('file_changes')
         .select('*')
         .eq('file_id', fileId)
         .eq('applied', false)
@@ -379,7 +367,7 @@ export class CollaborationFileService {
         throw new Error(`Failed to get pending changes: ${error.message}`);
       }
 
-      return (data || []).map((change: any) => ({
+      return (data || []).map((change) => ({
         id: change.id,
         fileId,
         userId: change.user_id,
@@ -405,7 +393,7 @@ export class CollaborationFileService {
   async filePathExists(groupId: string, path: string, excludeFileId?: string): Promise<boolean> {
     try {
       let query = supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .select('id')
         .eq('group_id', groupId)
         .eq('path', path);
@@ -451,7 +439,7 @@ export class CollaborationFileService {
 
       // Update file
       const { data, error } = await supabase
-        .from('collaboration_files' as any)
+        .from('collaboration_files')
         .update({
           name: newName,
           path: newPath,

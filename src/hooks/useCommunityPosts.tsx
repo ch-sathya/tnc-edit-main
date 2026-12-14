@@ -72,10 +72,10 @@ const useLiveInvalidate = (key: string, table: string, filter: string | null, in
     if (!filter) return;
     const channel = supabase
       .channel(`${key}-${filter}`)
-      .on('postgres_changes' as any, { event: '*', schema: 'public', table, filter }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table, filter }, () => {
         invalidate.forEach((k) => queryClient.invalidateQueries({ queryKey: k }));
       })
-      .on('postgres_changes' as any, { event: '*', schema: 'public', table: 'post_votes' }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_votes' }, () => {
         invalidate.forEach((k) => queryClient.invalidateQueries({ queryKey: k }));
       })
       .subscribe();
@@ -120,7 +120,7 @@ export const useCommunityPosts = (groupId: string, sortBy: 'hot' | 'new' | 'top'
 
       // Fetch flairs
       const flairIds = posts.map(p => p.flair_id).filter(Boolean) as string[];
-      let flairs: any[] = [];
+      let flairs: import('@/integrations/supabase/types').Tables<'post_flairs'>[] = [];
       if (flairIds.length > 0) {
         const { data } = await supabase
           .from('post_flairs')
@@ -130,7 +130,7 @@ export const useCommunityPosts = (groupId: string, sortBy: 'hot' | 'new' | 'top'
       }
 
       // Fetch user votes
-      let userVotes: any[] = [];
+      let userVotes: { post_id?: string; comment_id?: string; vote_type: number }[] = [];
       if (user) {
         const postIds = posts.map(p => p.id);
         const { data } = await supabase
@@ -175,7 +175,7 @@ export const usePostComments = (postId: string) => {
         .select('user_id, username, display_name, avatar_url')
         .in('user_id', userIds);
 
-      let userVotes: any[] = [];
+      let userVotes: { post_id?: string; comment_id?: string; vote_type: number }[] = [];
       if (user) {
         const commentIds = comments.map(c => c.id);
         const { data } = await supabase

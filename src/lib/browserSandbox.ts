@@ -61,7 +61,7 @@ const RUNNER = `
     if (event.source === parent) worker.postMessage(event.data);
   });
   parent.postMessage({ type: 'ready' }, '*');
-<\/script></body></html>
+</script></body></html>
 `;
 
 export const runInBrowserSandbox = (code: string, input?: string): Promise<SandboxResult> => {

@@ -42,6 +42,49 @@ def respond(route):
     return route.abort()
 
 
+def account_emails(page):
+    calls = []
+
+    def deliver(route):
+        req = route.request
+        endpoint = urlparse(req.url)
+        assert req.method == 'POST' and req.post_data_json['email'] == USER['email']
+        calls.append(endpoint.path)
+        target = parse_qs(endpoint.query)['redirect_to'][0]
+        if endpoint.path == '/auth/v1/signup':
+            assert target == BASE + '/auth?redirect=%2Fprojects'
+            assert req.post_data_json['password'] == 'MockOnly123'
+            return route.fulfill(json=USER)
+        assert target == BASE + '/reset-password'
+        if calls.count('/auth/v1/recover') == 1:
+            return route.fulfill(status=429, json={'message': 'internal fixture details'})
+        return route.fulfill(json={})
+
+    page.route('**/auth/v1/signup*', deliver)
+    page.route('**/auth/v1/recover*', deliver)
+    page.goto(BASE + '/auth?mode=signup&redirect=%2Fprojects')
+    page.locator('input[type=email]').fill(USER['email'])
+    page.locator('#password').fill('weak')
+    submit = page.locator('button[type=submit]')
+    expect(submit).to_be_disabled()
+    page.locator('#password').fill('MockOnly123')
+    page.locator('#confirmPassword').fill('MockOnly123')
+    submit.click()
+    page.get_by_text('Account created!', exact=True).first.wait_for()
+    page.goto(BASE + '/auth')
+    page.get_by_role('button', name='Forgot password?').click()
+    page.locator('input[type=email]').fill(USER['email'])
+    submit.click()
+    page.get_by_text('Could not send the reset email.', exact=False).first.wait_for()
+    assert 'internal fixture details' not in page.locator('body').inner_text()
+    submit.click()
+    page.get_by_text('Check your email', exact=False).first.wait_for()
+    assert calls == ['/auth/v1/signup', '/auth/v1/recover', '/auth/v1/recover']
+    page.unroute('**/auth/v1/signup*')
+    page.unroute('**/auth/v1/recover*')
+    print('Signup, email destinations and reset retry passed', flush=True)
+
+
 def login(page):
     page.goto(BASE + '/settings?tab=privacy&source=qa#details')
     page.locator('input[type=email]').first.fill(USER['email'])
@@ -491,6 +534,7 @@ with sync_playwright() as pw:
     errors = []
     page.on('pageerror', lambda error: errors.append((page.url, str(error))))
 
+    account_emails(page)
     login(page)
 
     inbox(page)

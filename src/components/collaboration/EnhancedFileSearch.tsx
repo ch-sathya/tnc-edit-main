@@ -501,7 +501,7 @@ export const EnhancedFileSearch: React.FC<EnhancedFileSearchProps> = ({
               <div className="space-y-2">
                 <label className="text-sm font-medium">Sort By</label>
                 <div className="flex gap-2">
-                  <Select value={filters.sortBy} onValueChange={(value: any) => 
+                  <Select value={filters.sortBy} onValueChange={(value: typeof filters.sortBy) =>
                     setFilters(prev => ({ ...prev, sortBy: value }))
                   }>
                     <SelectTrigger className="flex-1">

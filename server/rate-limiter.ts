@@ -123,8 +123,10 @@ export const rateLimiters = {
 /**
  * Get client IP from socket
  */
-export const getClientIp = (socket: any): string => {
-  return socket.handshake.headers['x-forwarded-for']?.split(',')[0]?.trim() 
+export const getClientIp = (socket: { handshake: { headers: import('node:http').IncomingHttpHeaders; address: string } }): string => {
+  const forwarded = socket.handshake.headers['x-forwarded-for'];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return first?.split(',')[0]?.trim()
     || socket.handshake.address 
     || 'unknown';
 };

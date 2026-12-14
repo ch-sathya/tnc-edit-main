@@ -28,7 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { User, Bell, Shield, Palette, Loader2, AlertTriangle } from 'lucide-react';
 import { PhotoUpload } from '@/components/PhotoUpload';
-import { useOnboardingTour } from '@/components/OnboardingTour';
+import { useOnboardingTour } from '@/hooks/useOnboardingTour';
 
 const Settings = () => {
   const { user } = useAuth();

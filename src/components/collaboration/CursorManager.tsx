@@ -1,10 +1,11 @@
+import type { editor as MonacoEditor, IRange } from 'monaco-editor';
 import React, { useEffect, useRef, useCallback, useMemo } from 'react';
 import { CursorPosition, TextSelection } from '@/types/collaboration';
 
 interface CursorManagerProps {
   cursors: CursorPosition[];
   selections: TextSelection[];
-  editorRef: React.RefObject<any>; // Monaco editor instance
+  editorRef: React.RefObject<MonacoEditor.IStandaloneCodeEditor>; // Monaco editor instance
   onCursorUpdate?: (cursor: CursorPosition) => void;
   onSelectionUpdate?: (selection: TextSelection) => void;
   currentUserId: string;
@@ -14,8 +15,8 @@ interface CursorManagerProps {
 
 interface CursorDecoration {
   id: string;
-  range: any; // Monaco Range
-  options: any; // Monaco decoration options
+  range: IRange; // Monaco Range
+  options: MonacoEditor.IModelDecorationOptions; // Monaco decoration options
 }
 
 export const CursorManager: React.FC<CursorManagerProps> = ({
@@ -29,7 +30,7 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
   currentUserColor
 }) => {
   const decorationsRef = useRef<string[]>([]);
-  const cursorWidgetsRef = useRef<Map<string, any>>(new Map());
+  const cursorWidgetsRef = useRef<Map<string, MonacoEditor.IContentWidget>>(new Map());
   const lastCursorPositionRef = useRef<CursorPosition | null>(null);
   const lastSelectionRef = useRef<TextSelection | null>(null);
 
@@ -59,7 +60,7 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
   );
 
   // Handle cursor position changes from Monaco editor
-  const handleCursorPositionChange = useCallback((e: any) => {
+  const handleCursorPositionChange = useCallback((e: MonacoEditor.ICursorPositionChangedEvent) => {
     if (!editorRef.current || !onCursorUpdate) return;
 
     const position = e.position;
@@ -85,7 +86,7 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
   }, [currentUserId, currentUserName, currentUserColor, onCursorUpdate, editorRef]);
 
   // Handle selection changes from Monaco editor
-  const handleSelectionChange = useCallback((e: any) => {
+  const handleSelectionChange = useCallback((e: MonacoEditor.ICursorSelectionChangedEvent) => {
     if (!editorRef.current || !onSelectionUpdate) return;
 
     const selection = e.selection;
@@ -121,7 +122,7 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
     if (!editorRef.current) return null;
 
     const editor = editorRef.current;
-    const monaco = (window as any).monaco;
+    const monaco = (window as Window & { monaco?: typeof import('monaco-editor') }).monaco;
     
     if (!monaco) return null;
 
@@ -181,7 +182,7 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
     if (!editorRef.current) return;
 
     const editor = editorRef.current;
-    const monaco = (window as any).monaco;
+    const monaco = (window as Window & { monaco?: typeof import('monaco-editor') }).monaco;
     
     if (!monaco) return;
 
@@ -245,19 +246,21 @@ export const CursorManager: React.FC<CursorManagerProps> = ({
 
   // Cleanup on unmount
   useEffect(() => {
+    const widgets = cursorWidgetsRef.current;
+    const editor = editorRef.current;
     return () => {
-      if (editorRef.current) {
+      if (editor) {
         // Clear decorations
-        decorationsRef.current = editorRef.current.deltaDecorations(
+        decorationsRef.current = editor.deltaDecorations(
           decorationsRef.current,
           []
         );
 
         // Remove cursor widgets
-        cursorWidgetsRef.current.forEach((widget) => {
-          editorRef.current.removeContentWidget(widget);
+        widgets.forEach((widget) => {
+          editor.removeContentWidget(widget);
         });
-        cursorWidgetsRef.current.clear();
+        widgets.clear();
       }
     };
   }, [editorRef]);

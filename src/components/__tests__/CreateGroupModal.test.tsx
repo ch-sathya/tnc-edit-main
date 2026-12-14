@@ -18,8 +18,8 @@ vi.mock('sonner', () => ({
   },
 }));
 
-const mockUseAuth = vi.mocked(useAuth);
-const mockUseCreateCommunityGroup = vi.mocked(useCreateCommunityGroup);
+const mockUseAuth = vi.mocked(useAuth, { deep: true, partial: true });
+const mockUseCreateCommunityGroup = vi.mocked(useCreateCommunityGroup, { deep: true, partial: true });
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -45,15 +45,14 @@ describe('CreateGroupModal', () => {
     
     mockUseAuth.mockReturnValue({
       user: { id: 'user-1', email: 'test@example.com' },
-      isLoading: false,
-      error: null,
-    } as any);
+      loading: false,
+    });
 
     mockUseCreateCommunityGroup.mockReturnValue({
       mutateAsync: mockMutateAsync,
       isPending: false,
       error: null,
-    } as any);
+    });
   });
 
   it('renders modal when open is true', () => {
@@ -209,7 +208,7 @@ describe('CreateGroupModal', () => {
       mutateAsync: mockMutateAsync,
       isPending: true,
       error: null,
-    } as any);
+    });
     
     render(
       <CreateGroupModal open={true} onOpenChange={mockOnOpenChange} />,

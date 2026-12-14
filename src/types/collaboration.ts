@@ -206,5 +206,5 @@ export interface JoinSessionRequest {
 export interface CollaborationError {
   message: string;
   code?: string;
-  details?: any;
+  details?: unknown;
 }

@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+import { rateLimiters } from './rate-limiter';
 import { CollaborationSocketServer } from './collaboration-socket-server';
 import { CollaborationUser } from './types';
 
@@ -9,9 +11,13 @@ try {
   const mockIo = {
     on: () => {},
     to: () => ({ emit: () => {} })
-  } as any;
+  } as unknown as ConstructorParameters<typeof CollaborationSocketServer>[0];
   
-  const server = new CollaborationSocketServer(mockIo);
+  const server = new CollaborationSocketServer(
+    mockIo,
+    createClient('https://fixture.invalid', 'synthetic-key'),
+    rateLimiters
+  );
   console.log('✓ CollaborationSocketServer class instantiated successfully');
   
   // Test 2: Initialize method exists
@@ -24,7 +30,7 @@ try {
   // Test 3: Public methods exist
   const methods = ['getActiveUsers', 'getUserCount', 'isUserOnline'];
   methods.forEach(method => {
-    if (typeof (server as any)[method] === 'function') {
+    if (typeof server[method as keyof typeof server] === 'function') {
       console.log(`✓ ${method} method exists`);
     } else {
       throw new Error(`${method} method not found`);
@@ -55,4 +61,6 @@ try {
 } catch (error) {
   console.error('✗ Verification failed:', error instanceof Error ? error.message : String(error));
   process.exit(1);
+} finally {
+  Object.values(rateLimiters).forEach(limiter => limiter.destroy());
 }
