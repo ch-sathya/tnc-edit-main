@@ -75,6 +75,7 @@ const ProfileDropdown: React.FC = () => {
           <User className="mr-2 h-4 w-4" />
           <span>My Profile</span>
         </DropdownMenuItem>
+        {import.meta.env.VITE_GITHUB_WORKSPACE === "true" && <DropdownMenuItem onClick={()=>navigate("/github")}>GitHub workspace</DropdownMenuItem>}
         <DropdownMenuItem onClick={() => navigate('/settings')} className="cursor-pointer">
           <Settings className="mr-2 h-4 w-4" />
           <span>Settings</span>

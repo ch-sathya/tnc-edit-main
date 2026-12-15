@@ -23,6 +23,7 @@ const Community = lazy(() => import("./pages/Community"));
 const Connections = lazy(() => import("./pages/Connections"));
 const News = lazy(() => import("./pages/News"));
 const NewsArticle = lazy(() => import("./components/NewsArticle"));
+const GitHub = import.meta.env.VITE_GITHUB_WORKSPACE === "true" ? lazy(() => import("./pages/GitHub")) : null;
 const Auth = lazy(() => import("./pages/Auth"));
 const UsernameSetup = lazy(() => import("./pages/UsernameSetup"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -74,6 +75,7 @@ const AnimatedRoutes = () => {
         <Suspense fallback={<PageLoader />}>
           <Routes location={location}>
             <Route element={<RequireSession />}>
+              {GitHub && <Route path="/github" element={<GitHub />} />}
               <Route path="/portfolio" element={<Portfolio />} />
               <Route path="/editor/:projectId" element={<Editor />} />
               <Route path="/collaborate" element={<Collaborate />} />

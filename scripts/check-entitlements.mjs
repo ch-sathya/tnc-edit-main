@@ -30,6 +30,16 @@ try {
     grant usage on schema auth to anon, authenticated;
     grant select on public.profiles to anon, authenticated;
   `);
+
+  await db.exec(sql('20261215060000_github_workspace.sql'));
+  await db.exec(`set role service_role;
+    insert into github_workspace_sessions values ('${owner}', 'encrypted fixture', now(), null);`);
+  for (const role of ['anon', 'authenticated']) {
+    await db.exec('reset role; set role ' + role);
+    await assert.rejects(db.query('select * from github_workspace_sessions'), { code: '42501' });
+    await assert.rejects(db.query('delete from github_workspace_sessions'), { code: '42501' });
+  }
+  await db.exec('reset role');
   await db.exec(sql('20260716141137_b411dbd4-db56-4753-b1c4-a9fd2508264b.sql'));
   const original = sql('20260301155259_99607419-04eb-498d-8d01-091007d2b268.sql');
   await db.exec(original.slice(original.indexOf('CREATE TABLE public.user_credits'), original.indexOf('ALTER TABLE public.plan_tiers')));

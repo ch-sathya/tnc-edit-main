@@ -586,7 +586,7 @@ def check_home(browser):
     print('Populated home, ordinary login and bookmarks passed')
     page.close()
 
-with sync_playwright() as pw:
+def run_checks(pw):
     browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
     page = browser.new_page(reduced_motion='reduce')
     page.set_default_timeout(15000)
@@ -616,3 +616,8 @@ with sync_playwright() as pw:
     assert not errors, errors
     check_home(browser)
     browser.close()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as playwright:
+        run_checks(playwright)

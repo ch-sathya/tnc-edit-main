@@ -164,3 +164,9 @@ Ordinary sign-in, signed-in root visits and the dashboard alias now open /home. 
 Also includes mobile shortcuts, contextual route loading, shorter transitions and room search. Ctrl/Cmd+Shift+P opens commands and Ctrl/Cmd+Shift+F searches loaded room files. Quick Open exposes both modes on mobile. Browser fixtures exercise the normal login, invitation return routing, populated Home, saved filter and room search.
 
 This release is partial across the redesign milestones. Ranking runs over recent results in the browser. Saved filters apply to loaded items. No hosted database schema changes. Hosted identity, private repository access, full moderation, news threads, cross-device settings and production sign-off remain open.
+
+## GitHub workspace candidate after Build 24
+
+The protected /github route and profile menu entry are gated by VITE_GITHUB_WORKSPACE. A separate Edge Function exchanges one-time state and PKCE, stores an encrypted expiring user session, checks repository installation access, and supports branch creation, reading and editing one existing text file, non-force push and PR creation. The browser supports diff review, unsaved edit warnings and disconnect. No installation tokens reach the browser. Deployment prerequisites and limits are in BETA.md.
+
+The isolated Deno checks cover OAuth, origin checks, session encryption, state replay, permission loss, unsupported paths, stale heads, commits, PRs and disconnect. PGlite checks session table permissions. Chromium with synthetic data checks a complete branch, edit, diff, push, PR and disconnect flow. This feature has not been authorized or tested against a hosted installation.
