@@ -333,6 +333,12 @@ export type Database = {
         }
         Relationships: []
       }
+      feed_backups: {
+        Row: {user_id:string;preferences:Json;revision:string;saved_at:string}
+        Insert: {user_id:string;preferences:Json}
+        Update: {preferences:Json}
+        Relationships: []
+      }
       scheduled_posts: {
         Row: {id:string;group_id:string;user_id:string;title:string;content:string|null;flair_id:string|null;publish_at:string}
         Insert: {group_id:string;title:string;content?:string;flair_id?:string;publish_at:string}

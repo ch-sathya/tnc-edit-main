@@ -26,7 +26,7 @@ import {
 import { isLibrary, libraryModes } from '@/lib/reading';
 import type { NewsArticle } from '@/types/community';
 import { Button } from '@/components/ui/button';
-import { NewsFeedSkeleton } from '@/components/LoadingSkeletons';
+import { FeedPlaceholder } from './PageLoader';
 import ReadingActions from './ReadingActions';
 import ReadingList from './ReadingList';
 import RetryHandler from './RetryHandler';
@@ -119,7 +119,7 @@ export function NewsFeed({
       : 'Latest News';
   return (
     <section aria-label="News feed" className="club-grid">
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-3 sm:space-y-4">
         {showRefreshButton && (
           <div className="flex flex-wrap items-center gap-2 justify-between">
             <div>
@@ -128,7 +128,7 @@ export function NewsFeed({
               </h2>
               {!library && newest && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Newest in this category · {dateLabel(newest)}
+                  Newest · {dateLabel(newest)}
                 </p>
               )}
             </div>
@@ -185,7 +185,7 @@ export function NewsFeed({
                 </button>
               )}
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="hidden sm:flex flex-wrap gap-2">
               {topics.map((t) => (
                 <button
                   key={t.key}
@@ -225,7 +225,7 @@ export function NewsFeed({
                 showNetworkStatus
               />
             ) : isLoading ? (
-              <NewsFeedSkeleton count={Math.min(limit, 6)} />
+              <FeedPlaceholder label="Loading news" count={Math.min(limit, 4)} />
             ) : isEmpty ? (
               <div role="status" className="club-box">
                 <h3>No news articles available</h3>
@@ -386,7 +386,7 @@ export function NewsFeed({
           </>
         )}
       </div>
-      <aside className="min-w-0 space-y-4">
+      <aside className="min-w-0 space-y-3 sm:space-y-4">
         <div className="club-box">
           <h3 className="font-semibold flex gap-2 items-center">
             <Radio size={16} />

@@ -1,3 +1,4 @@
+import { workspaceMatches } from '@/lib/workspaceMatches';
 import { useState } from 'react';
 import {
   Dialog,
@@ -26,11 +27,13 @@ export default function WorkspaceSearch<T extends FileEntry>({
 }: {
   files: T[];
   mode: SearchMode;
-  switchMode:(mode:SearchMode)=>void;
+  switchMode: (mode: SearchMode) => void;
   close: () => void;
   open: (file: T, line?: number, column?: number) => void;
   commands: Record<string, () => void>;
 }) {
+  const [matchCase, setMatchCase] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [term, setTerm] = useState('');
   const [index, setIndex] = useState(0);
   const query = term.toLowerCase().trim();
@@ -52,16 +55,19 @@ export default function WorkspaceSearch<T extends FileEntry>({
             run: () => open(file),
           });
       } else if (query) {
-        const lines = file.content.split('\n');
-        for (let n = 0; n < lines.length && results.length < 100; n++) {
-          const column = lines[n].toLowerCase().indexOf(query);
-          if (column >= 0)
-            results.push({
-              id: file.id + ':' + n,
-              title: lines[n].slice(Math.max(0, column - 32), column + 80),
-              detail: file.path + ':' + (n + 1),
-              run: () => open(file, n + 1, column + 1),
-            });
+        for (const hit of workspaceMatches(
+          file.content,
+          term.trim(),
+          matchCase,
+          wholeWord,
+          100 - results.length,
+        )) {
+          results.push({
+            id: file.id + ':' + hit.line + ':' + hit.column,
+            title: hit.text,
+            detail: file.path + ':' + hit.line,
+            run: () => open(file, hit.line, hit.column),
+          });
         }
       }
       if (results.length >= 100) break;
@@ -79,7 +85,7 @@ export default function WorkspaceSearch<T extends FileEntry>({
       }}
     >
       <DialogContent
-        className="max-w-xl bg-[#181819] text-white border-zinc-700"
+        className="max-w-xl grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-auto bg-[#181819] text-white border-zinc-700"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
@@ -91,7 +97,18 @@ export default function WorkspaceSearch<T extends FileEntry>({
                 : 'Search workspace'}
           </DialogTitle>
         </DialogHeader>
-        <div className="flex gap-3 text-sm">{(['Files','Search','Commands'] as const).map(m=><button key={m} aria-pressed={m===mode} className="aria-pressed:underline" onClick={()=>switchMode(m)}>{m}</button>)}</div>
+        <div className="flex gap-3 text-sm">
+          {(['Files', 'Search', 'Commands'] as const).map((m) => (
+            <button
+              key={m}
+              aria-pressed={m === mode}
+              className="aria-pressed:underline"
+              onClick={() => switchMode(m)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
         <Input
           className="bg-zinc-800 border-zinc-700 text-white"
           aria-label={mode}
@@ -125,6 +142,37 @@ export default function WorkspaceSearch<T extends FileEntry>({
             }
           }}
         />
+        {mode === 'Search' && (
+          <div className="flex items-center gap-2 flex-wrap text-xs">
+            <button
+              aria-pressed={matchCase}
+              className="border border-zinc-600 rounded p-2 aria-pressed:bg-zinc-700"
+              onClick={() => {
+                setMatchCase(!matchCase);
+                setIndex(0);
+              }}
+            >
+              Match case
+            </button>
+            <button
+              aria-pressed={wholeWord}
+              className="border border-zinc-600 rounded p-2 aria-pressed:bg-zinc-700"
+              onClick={() => {
+                setWholeWord(!wholeWord);
+                setIndex(0);
+              }}
+            >
+              Whole word
+            </button>
+            <span role="status" className="text-zinc-300">
+              {results.length === 100
+                ? 'First 100 matches'
+                : results.length === 1
+                  ? '1 match'
+                  : results.length + ' matches'}
+            </span>
+          </div>
+        )}
         <div className="max-h-72 overflow-auto min-w-0">
           {results.map((result, n) => (
             <button

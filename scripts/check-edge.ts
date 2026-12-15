@@ -15,6 +15,7 @@ const keys = {
 };
 for (const [key, value] of Object.entries(keys)) Deno.env.set(key, value);
 
+let enrolled = false;
 let start = 'ready';
 let providerStatus = 200;
 let calls = 0;
@@ -37,7 +38,7 @@ try {
     const auth = req.headers.get('authorization');
     if (url.pathname === '/auth/v1/user') {
       assert.equal(auth, 'Bearer test-user');
-      return Response.json({ id: user, role: 'authenticated', user_metadata: {}, app_metadata: {} });
+      return Response.json({ id: user, role: 'authenticated', factors: enrolled ? [{status:'verified'}] : [], user_metadata: {}, app_metadata: {} });
     }
     if (url.pathname === '/rest/v1/rpc/delete_user_account_data') {
       assert.equal(auth, 'Bearer test-user');
@@ -69,6 +70,11 @@ try {
     assert.equal((await handler(new Request('https://test.invalid/'))).status, 405);
     assert.equal((await handler(request({}, false))).status, 401);
   }
+  enrolled = true;
+  for (const action of [ai, remove]) {
+    assert.equal((await action(request({}))).status, 403);
+  }
+  enrolled = false;
   const deletion = await remove(request({ target_user_id: 'ignored' }));
   assert.equal(deletion.status, 500);
   assert.ok(!(await deletion.text()).includes('internal details'));

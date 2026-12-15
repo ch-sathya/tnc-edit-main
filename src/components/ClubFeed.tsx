@@ -1,3 +1,4 @@
+import {FeedPlaceholder} from './PageLoader';
 import { allowedStory, follows } from '@/lib/newsDiscovery';
 import ReadingActions from '@/components/ReadingActions';
 import ReadingList from '@/components/ReadingList';
@@ -160,13 +161,7 @@ export function ClubFeed({
               Some updates failed. Retry
             </button>
           )}
-          {loading && (
-            <div
-              role="status"
-              aria-label="Loading feed"
-              className="club-skeleton"
-            />
-          )}
+          {loading && !items.length && <FeedPlaceholder />}
           {!loading && !items.length && (
             <div className="club-box text-sm text-muted-foreground">
               {filter === 'Following'

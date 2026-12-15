@@ -1,3 +1,6 @@
+import {RoomProblems} from '@/components/collaboration/RoomProblems';
+import {useReducedMotion} from 'framer-motion';
+import PageLoader from '@/components/PageLoader';
 import WorkspaceSearch, {type SearchMode} from '@/components/collaboration/WorkspaceSearch';
 import { rememberWorkspace } from '@/hooks/useReading';
 import { bindMonacoRuntime } from '@/lib/monacoRuntime';
@@ -161,6 +164,10 @@ const CollaborationRoom = () => {
   const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
   const [stdinInput, setStdinInput] = useState('');
   const [showStdinPanel, setShowStdinPanel] = useState(false);
+  const reducedMotion=useReducedMotion();
+  const [problemsOpen,setProblemsOpen]=useState(false);
+  const [diagnostics,setDiagnostics]=useState<{fileId:string;markers:Monaco.editor.IMarker[]}|null>(null);
+  const problems=diagnostics&&diagnostics.fileId===activeFile?.id?diagnostics.markers:[];
   const [searchMode,setSearchMode]=useState<SearchMode|null>(null);
   const jump=useRef<{id:string;line:number;column:number}|null>(null);
   const reveal=useCallback((editor:Monaco.editor.IStandaloneCodeEditor,id:string)=>{
@@ -293,6 +300,17 @@ const CollaborationRoom = () => {
   const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     bindMonacoRuntime(monaco);
+    const updateMarkers=()=>{
+      const resource=editor.getModel()?.uri;
+      if(!resource||!selectedFileId)return;
+      const markers=monaco.editor.getModelMarkers({resource}).filter(m=>m.severity===monaco.MarkerSeverity.Error||m.severity===monaco.MarkerSeverity.Warning);
+      setDiagnostics({fileId:selectedFileId,markers});
+    };
+    updateMarkers();
+    const subscription=monaco.editor.onDidChangeMarkers(uris=>{
+      if(uris.some(uri=>uri.toString()===editor.getModel()?.uri.toString()))updateMarkers();
+    });
+    editor.onDidDispose(()=>subscription.dispose());
     monacoRef.current = monaco;
     if (selectedFileId) setEditorInstance({ fileId: selectedFileId, editor });
 
@@ -741,6 +759,8 @@ const CollaborationRoom = () => {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.shiftKey && e.key.toLowerCase()==='m'&&activeFile) {e.preventDefault();setSearchMode(null);setProblemsOpen(v=>!v);return;}
+      if(problemsOpen)return;
       if (mod && e.key === 's') { e.preventDefault(); handleSaveFile(); }
       if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); setSearchMode(e.shiftKey?'Commands':'Files'); }
       if (mod && e.shiftKey && e.key.toLowerCase()==='f'){e.preventDefault();setSearchMode('Search');}
@@ -751,7 +771,7 @@ const CollaborationRoom = () => {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleSaveFile, toggleSidebar,handleRunCode,isRunning,searchMode]);
+  }, [handleSaveFile, toggleSidebar,handleRunCode,isRunning,searchMode,problemsOpen,activeFile]);
 
   // ─── Derived state ─────────────────────────────────
   const isOwner = room?.created_by === user?.id;
@@ -762,16 +782,7 @@ const CollaborationRoom = () => {
   const getParticipantStatus = (id: string) => presenceSummary.states.get(id) ?? 'offline';
 
   // ─── Loading / Not Found ────────────────────────────
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#1e1e1e] flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-blue-500" />
-          <p className="text-gray-400">Loading collaboration room...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PageLoader />;
 
   if (!room || !isParticipant) {
     return (
@@ -1105,6 +1116,7 @@ const CollaborationRoom = () => {
                       <Editor
                         key={activeFile.id}
                         height="100%"
+                        loading={<div role="status" className="text-zinc-400 text-sm p-5">Opening {activeFile.name}…</div>}
                         path={activeFile.path || activeFile.name}
                         language={activeFile.language}
                         defaultValue=""
@@ -1121,9 +1133,9 @@ const CollaborationRoom = () => {
                           automaticLayout: true,
                           scrollBeyondLastLine: false,
                           padding: { top: 12 },
-                          cursorBlinking: 'smooth',
-                          cursorSmoothCaretAnimation: 'on',
-                          smoothScrolling: true,
+                          cursorBlinking: reducedMotion?'solid':'smooth',
+                          cursorSmoothCaretAnimation: reducedMotion?'off':'on',
+                          smoothScrolling: !reducedMotion,
                           formatOnPaste: true,
                           tabSize: 2,
                           bracketPairColorization: { enabled: true },
@@ -1238,7 +1250,7 @@ const CollaborationRoom = () => {
         </div>
       )}
       {/* ─── Status Bar ──────────────────────────────── */}
-      <div className="h-[22px] bg-[#007acc] flex items-center justify-between px-3 text-[11px] text-white/90 flex-shrink-0 select-none">
+      <div className="h-9 sm:h-7 bg-[#242427] border-t border-[#38383b] flex items-center justify-between px-3 text-[11px] text-white/90 flex-shrink-0 select-none">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1">
             {syncStatus === 'offline' || syncStatus === 'error'
@@ -1254,8 +1266,9 @@ const CollaborationRoom = () => {
               {syncStatus === 'conflict' && 'Save conflict'}
             </span>
           </div>
+          {activeFile&&<button aria-label="Show problems" title="Problems (Ctrl+Shift+M)" className="rounded px-1 h-full hover:bg-white/10" onClick={()=>setProblemsOpen(true)}>Problems · {problems.length}</button>}
           <span>{activeFile?.language || 'No file'}</span>
-          {activeFile && <span>Ln {editorCursorInfo.line}, Col {editorCursorInfo.col}</span>}
+          {activeFile && <span className="hidden sm:inline">Ln {editorCursorInfo.line}, Col {editorCursorInfo.col}</span>}
         </div>
         <div className="hidden md:flex items-center gap-3">
           {collaborators.length > 0 && (
@@ -1299,6 +1312,14 @@ const CollaborationRoom = () => {
         </DialogContent>
       </Dialog>
 
+      {activeFile&&problemsOpen&&<RoomProblems markers={problems} file={activeFile.name} close={()=>setProblemsOpen(false)} go={marker=>{
+        setProblemsOpen(false);
+        const editor=editorInstance?.fileId===activeFile.id?editorInstance.editor:null;
+        if(!editor)return;
+        editor.setSelection(marker);
+        editor.revealLineInCenter(marker.startLineNumber);
+        editor.focus();
+      }}/>}
       {searchMode&&<WorkspaceSearch key={searchMode} switchMode={setSearchMode} files={files} mode={searchMode} close={()=>setSearchMode(null)}
         open={(file,line=1,column=1)=>{
           jump.current={id:file.id,line,column};
@@ -1307,6 +1328,12 @@ const CollaborationRoom = () => {
         commands={{
           'Quick open':()=>setSearchMode('Files'),
           'Search workspace':()=>setSearchMode('Search'),
+          ...(activeFile?{
+            'Show problems':()=>setProblemsOpen(true),
+            'Go to line':()=>void editorRef.current?.getAction('editor.action.gotoLine')?.run(),
+            'Find and replace':()=>void editorRef.current?.getAction('editor.action.startFindReplaceAction')?.run(),
+            'Format document':()=>void editorRef.current?.getAction('editor.action.formatDocument')?.run(),
+          }:{}),
           'Toggle explorer':toggleSidebar,
           'Toggle output':()=>setShowTerminal(v=>!v),
           'Toggle chat':()=>{setMobileSidebar(false);setShowChat(v=>!v)},

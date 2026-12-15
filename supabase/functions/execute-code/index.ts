@@ -283,6 +283,13 @@ Deno.serve(async (req) => {
       return json({ success: false, error: 'Unauthorized', output: '', executionTime: 0 }, 401);
     }
 
+    const { data: { user }, error: authError } = await supabase.auth.getUser(authHeader.slice(7));
+    if (authError || !user || user.id !== claimsData.claims.sub) {
+      return json({ success:false, error:'Unauthorized', output:'', executionTime:0 },401);
+    }
+    if (user.factors?.some(f => f.status === 'verified') && claimsData.claims.aal !== 'aal2') {
+      return json({ success:false, error:'Verification required', output:'', executionTime:0 },403);
+    }
     const payload = await readJson(req, 680000);
     if (payload.status !== 200) {
       return json({ success: false, error: payload.error, output: '', executionTime: 0 }, payload.status);

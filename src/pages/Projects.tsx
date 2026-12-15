@@ -1,3 +1,4 @@
+import {Skeleton} from '@/components/ui/skeleton';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navigation from '@/components/Navigation';
@@ -7,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
-import { Github, Globe, Search, Filter, Plus, Star, Sparkles, Edit, Trash2, Loader2 } from 'lucide-react';
+import { Github, Globe, Search, Filter, Plus, Star, Sparkles, Edit, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { ProjectFormModal } from '@/components/ProjectFormModal';
@@ -298,18 +299,7 @@ const Projects = () => {
           </div>
 
           {/* Featured Projects Section */}
-          {loading ? (
-            <div className="mb-10">
-              <div className="flex items-center gap-2 mb-4">
-                <Sparkles className="h-5 w-5 text-primary" />
-                <h2 className="text-2xl font-bold">Featured Projects</h2>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground py-10">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-                <span className="text-sm">Loading projects…</span>
-              </div>
-            </div>
-          ) : featuredProjects.length > 0 && (
+          {!loading && featuredProjects.length > 0 && (
             <div className="mb-10">
               <div className="flex items-center gap-2 mb-4">
                 <Sparkles className="h-5 w-5 text-primary" />
@@ -361,9 +351,11 @@ const Projects = () => {
 
           {/* Projects Grid */}
           {loading ? (
-            <div className="flex items-center gap-2 text-muted-foreground py-16">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-              <span className="text-sm">Loading projects…</span>
+            <div role="status" aria-label="Loading projects" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[1,2,3,4,5,6].map(n=><div key={n} aria-hidden="true" className="rounded-xl border overflow-hidden">
+                <Skeleton className="h-40 rounded-none"/>
+                <div className="p-5 space-y-3"><Skeleton className="w-3/4 h-5"/><Skeleton className="h-3"/><Skeleton className="h-3 w-1/2"/></div>
+              </div>)}
             </div>
           ) : filteredProjects.length === 0 ? (
             <Card>

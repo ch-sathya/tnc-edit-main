@@ -1,3 +1,4 @@
+import { meetsAssurance } from '../_shared/assurance.ts';
 import { readJson } from '../_shared/readJson.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { parseChat } from './input.ts';
@@ -21,6 +22,7 @@ Deno.serve(async req => {
     const client = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!);
     const { data: { user }, error } = await client.auth.getUser(auth.slice(7));
     if (error || !user) return fail(401, 'Unauthorized');
+    if (!await meetsAssurance(client, auth.slice(7), user)) return fail(403, 'Verification required');
     const payload = await readJson(req, 128000);
     if (payload.status !== 200) return fail(payload.status, payload.error);
     const chat = parseChat(payload.value);

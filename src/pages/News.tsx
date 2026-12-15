@@ -1,3 +1,4 @@
+import { topics } from '@/lib/newsDiscovery';
 import { useSearchParams } from 'react-router-dom';
 import Navigation from '@/components/Navigation';
 
@@ -33,17 +34,55 @@ const News = () => {
           role="main"
         >
           <div className="max-w-6xl mx-auto">
-            <header className="mb-6 sm:mb-8">
-              <span className="club-label">The Night Club / Briefing</span>
-              <h1 className="text-3xl sm:text-4xl font-semibold mt-2 tracking-tight">
+            <header className="mb-3 sm:mb-8">
+              <span className="club-label hidden sm:inline">
+                The Night Club / Briefing
+              </span>
+              <h1 className="text-2xl sm:text-4xl font-semibold mt-2 tracking-tight">
                 Technology & AI News
               </h1>
-              <p className="mt-2 text-muted-foreground">
+              <p className="mt-2 text-muted-foreground hidden sm:block">
                 Latest stories from technology, software, and AI sources.
               </p>
             </header>
 
-            <Tabs value={category} onValueChange={setCategory} className="mb-6">
+            <div className="grid grid-cols-2 gap-2 sm:hidden mb-4 text-sm">
+              <select
+                className="bg-card rounded-lg border px-2 h-10"
+                aria-label="News category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="bg-card rounded-lg border px-2 h-10"
+                aria-label="News topic"
+                value={params.get('topic') || ''}
+                onChange={(e) => {
+                  const next = new URLSearchParams(params);
+                  if (e.target.value) next.set('topic', e.target.value);
+                  else next.delete('topic');
+                  setParams(next);
+                }}
+              >
+                <option value="">All topics</option>
+                {topics.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Tabs
+              value={category}
+              onValueChange={setCategory}
+              className="mb-6 hidden sm:block"
+            >
               <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
                 {categories.map((item) => (
                   <TabsTrigger

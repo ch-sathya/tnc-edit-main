@@ -1,6 +1,6 @@
 import { acceptsPassword, passwordHint, passwordRules } from '@/lib/passwordPolicy';
 import { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -84,7 +84,7 @@ export default function Auth() {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Validate email
     const emailResult = emailSchema.safeParse(email);
     if (!emailResult.success) {
@@ -124,7 +124,7 @@ export default function Auth() {
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Validate email
     const emailResult = emailSchema.safeParse(email);
     if (!emailResult.success) {
@@ -165,7 +165,7 @@ export default function Auth() {
           email,
           password,
         });
-        
+
         if (error) throw error;
       } else if (mode === 'signup') {
         const redirectUrl = `${window.location.origin}${signInPath(returnTo)}`;
@@ -176,9 +176,9 @@ export default function Auth() {
             emailRedirectTo: redirectUrl
           }
         });
-        
+
         if (error) throw error;
-        
+
         toast({
           title: "Account created!",
           description: "Please check your email to verify your account.",
@@ -211,12 +211,13 @@ export default function Auth() {
   // Forgot Password View
   if (mode === 'forgot-password') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-md">
+      <div className="tnc-access min-h-[100dvh] flex flex-col items-center justify-center gap-6 px-4 py-8">
+      <Link to="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight"><img src="/favicon.svg" alt="" width="40" height="40"/>The Night Club</Link>
+        <Card key={mode} className="w-full max-w-[26rem] rounded-2xl border-border/80 shadow-xl">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
             <CardDescription>
-              {resetSent 
+              {resetSent
                 ? "Check your email for the reset link."
                 : "Enter your email to receive a password reset link."
               }
@@ -229,7 +230,7 @@ export default function Auth() {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
-                    type="email"
+                    type="email" autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value.trim())}
                     placeholder="Enter your email"
@@ -240,7 +241,7 @@ export default function Auth() {
                     <p className="text-xs text-destructive">{emailError}</p>
                   )}
                 </div>
-                
+
                 <Button type="submit" className="w-full" disabled={loading || !!emailError}>
                   {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Send Reset Link
@@ -251,8 +252,8 @@ export default function Auth() {
                 <p className="text-muted-foreground">
                   If an account exists for {email}, you'll receive an email shortly.
                 </p>
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   onClick={() => {
                     setResetSent(false);
                     setMode('login');
@@ -263,7 +264,7 @@ export default function Auth() {
                 </Button>
               </div>
             )}
-            
+
             {!resetSent && (
               <div className="mt-4 text-center">
                 <Button
@@ -283,16 +284,17 @@ export default function Auth() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
+    <div className="tnc-access min-h-[100dvh] flex flex-col items-center justify-center gap-6 px-4 py-8">
+      <Link to="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight"><img src="/favicon.svg" alt="" width="40" height="40"/>The Night Club</Link>
+      <Card key={mode} className="w-full max-w-[26rem] rounded-2xl border-border/80 shadow-xl">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">
             {mode === 'login' ? 'Sign In' : 'Create Account'}
           </CardTitle>
           <CardDescription>
-            {mode === 'login' 
-              ? 'Welcome back! Please sign in to your account.' 
-              : 'Join our collaborative coding platform.'
+            {mode === 'login'
+              ? 'Continue to your projects and communities.'
+              : 'Build projects, join discussions and code together.'
             }
           </CardDescription>
         </CardHeader>
@@ -302,7 +304,7 @@ export default function Auth() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
-                type="email"
+                type="email" autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value.trim())}
                 placeholder="Enter your email"
@@ -313,12 +315,12 @@ export default function Auth() {
                 <p className="text-xs text-destructive">{emailError}</p>
               )}
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
               <div className="relative">
                 <Input
-                  id="password"
+                  id="password" autoComplete={mode==="signup"?"new-password":"current-password"}
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -336,7 +338,7 @@ export default function Auth() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>
               </div>
-              
+
               {/* Password requirements for signup */}
               {mode === 'signup' && password && (
                 <div className="space-y-1 pt-1">
@@ -346,12 +348,12 @@ export default function Auth() {
                 </div>
               )}
             </div>
-            
+
             {mode === 'signup' && (
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">Confirm Password</Label>
                 <Input
-                  id="confirmPassword"
+                  id="confirmPassword" autoComplete="new-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -377,23 +379,23 @@ export default function Auth() {
                 </Button>
               </div>
             )}
-            
+
             {mode === 'signup' && (
               <p className="text-sm text-muted-foreground">
                 Before creating an account, read the <a href="/terms" className="underline">Terms &amp; Conditions</a>
                 {' '}and <a href="/privacy" className="underline">Privacy Policy</a>.
               </p>
             )}
-            <Button 
-              type="submit" 
-              className="w-full" 
+            <Button
+              type="submit"
+              className="w-full"
               disabled={loading || !!emailError || (mode === 'signup' && !acceptsPassword(password))}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {mode === 'login' ? 'Sign In' : 'Create Account'}
             </Button>
           </form>
-          
+
           <div className="mt-4 text-center">
             <Button
               variant="link"
@@ -402,8 +404,8 @@ export default function Auth() {
               }}
               className="text-sm"
             >
-              {mode === 'login' 
-                ? "Don't have an account? Sign up" 
+              {mode === 'login'
+                ? "Don't have an account? Sign up"
                 : "Already have an account? Sign in"
               }
             </Button>

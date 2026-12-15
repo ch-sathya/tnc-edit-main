@@ -21,7 +21,7 @@ const list = (closed) =>
     .then((r) => r.rows);
 try {
   await db.exec(`
- create role anon; create role authenticated;
+ create role anon; create role authenticated; create role service_role;
  create schema auth;
  create table auth.users(id uuid primary key);
  insert into auth.users values ('${owner}'),('${member}'),('${outsider}');
@@ -194,6 +194,64 @@ try {
   );
   console.log(
     'Poll privacy, vote changes, locks, scheduling, cancellation and revocation passed',
+  );
+  await db.exec('reset role');
+  await db.exec(migration('20261215090000_feed_backups.sql'));
+  await actor(member);
+  const prefs = JSON.stringify({
+    version: 1,
+    compact: true,
+    personalized: true,
+    keywords: [],
+    muted: [],
+    sources: [],
+    interests: [],
+  });
+  const addCopy = (id) =>
+    `insert into feed_backups(user_id,preferences) values('${id}','${prefs}') returning revision`;
+  await deny(addCopy(owner));
+  const rev = (await db.query(addCopy(member))).rows[0].revision;
+  const change = `update feed_backups set preferences='${prefs}' where revision='${rev}' returning revision`;
+  await actor(owner);
+  assert.equal((await db.query('select * from feed_backups')).rows.length, 0);
+  assert.equal((await db.query(change)).rows.length, 0);
+  assert.equal(
+    (await db.query('delete from feed_backups returning revision')).rows.length,
+    0,
+  );
+  await actor(member);
+  assert.notEqual((await db.query(change)).rows[0].revision, rev);
+  assert.equal((await db.query(change)).rows.length, 0);
+  await assert.rejects(
+    db.query(
+      `update feed_backups set preferences=preferences||'{"history":[]}'::jsonb`,
+    ),
+    { code: '23514' },
+  );
+  await db.exec('reset role; set role anon');
+  await deny('select * from feed_backups');
+  console.log(
+    'Preference backup isolation, history exclusion and stale revisions passed',
+  );
+  await db.exec(`reset role;
+    create table auth.mfa_factors(user_id uuid, status text);
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('aal',current_setting('test.aal',true))
+    $$;
+    insert into auth.mfa_factors values ('${member}','verified'),('${owner}','unverified');
+  `);
+  await db.exec(migration('20261215100000_assurance.sql'));
+  const checkAal = 'select check_account_assurance()';
+  await actor(owner);
+  await db.query(checkAal);
+  await actor(member);
+  await deny(checkAal);
+  await db.exec("set test.aal='aal1'");
+  await deny(checkAal);
+  await db.exec("set test.aal='aal2'");
+  await db.query(checkAal);
+  console.log(
+    'Assurance gate for pending, missing, first and second factor sessions passed',
   );
 } finally {
   await db.close();

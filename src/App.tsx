@@ -1,3 +1,4 @@
+import {AccountGate} from './components/AccountMfa';
 import {ThemeProvider} from 'next-themes';
 import RequireSession from "./components/RequireSession";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -8,7 +9,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, RouterProvider, Routes, Route, useLocation, useNavigationType, Navigate } from "react-router-dom";
 import { useEffect, Suspense, lazy } from "react";
 
-import { motion, MotionConfig, useReducedMotion } from "framer-motion";
+import PageLoader from "./components/PageLoader";
+import { MotionConfig, useReducedMotion } from "framer-motion";
 import { TopLoadingBar } from "@/components/TopLoadingBar";
 import { NoiseOverlay, SmoothCursor } from "@/components/animations/FluidBackground";
 import { AmbientBackground } from "@/components/animations/AmbientBackground";
@@ -44,19 +46,8 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 
 const queryClient = new QueryClient();
 
-const PageLoader = () => {
-  const path = useLocation().pathname.split('/')[1];
-  const area:Record<string,string> = {home:'your workspace',news:'stories',community:'discussions',settings:'preferences',collaborate:'collaboration',editor:'editor',portfolio:'profile'};
-  return <main className="club-main" role="status">
-    <p className="club-label mb-6">The Night Club · Loading {area[path] || 'page'}…</p>
-    <div className="club-grid"><div className="space-y-4"><div className="club-skeleton"/><div className="club-skeleton"/></div><div className="club-skeleton"/></div>
-  </main>;
-};
-
 const AnimatedRoutes = () => {
   const location = useLocation();
-  const reduced = useReducedMotion();
-
   const navigation = useNavigationType();
   useEffect(() => {
     if(navigation !== "POP") window.scrollTo({ top: 0, behavior: "auto" });
@@ -64,16 +55,9 @@ const AnimatedRoutes = () => {
 
   return (
     <>
-      {!reduced && <TopLoadingBar />}
-      <motion.div
-        key={location.pathname}
-        initial={reduced ? false : { opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="min-h-screen"
-      >
-        <Suspense fallback={<PageLoader />}>
+      <TopLoadingBar />
+      <Suspense key={location.pathname} fallback={<PageLoader />}>
+        <div className="tnc-route min-h-screen">
           <Routes location={location}>
             <Route element={<RequireSession />}>
               {GitHub && <Route path="/github" element={<GitHub />} />}
@@ -114,8 +98,8 @@ const AnimatedRoutes = () => {
             <Route path="/:handle" element={<UserProfile />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </Suspense>
-      </motion.div>
+        </div>
+      </Suspense>
     </>
   );
 };
@@ -127,7 +111,7 @@ const Site = () => {
       {!reduced && <AmbientBackground />}
       <NoiseOverlay />
       {!reduced && <SmoothCursor />}
-      <ErrorBoundary><AnimatedRoutes /></ErrorBoundary>
+      <ErrorBoundary>{import.meta.env.VITE_ACCOUNT_MFA==="true"?<AccountGate><AnimatedRoutes /></AccountGate>:<AnimatedRoutes />}</ErrorBoundary>
     </>
   );
 };

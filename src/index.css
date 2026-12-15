@@ -461,3 +461,52 @@ All colors MUST be HSL.
   .club-story { @apply border-t px-2 py-5 transition-colors hover:bg-muted/40; overflow-wrap:anywhere; }
   .club-skeleton { @apply h-28 rounded-2xl bg-muted motion-safe:animate-pulse; }
 }
+
+/* Keep the navigation fixed in place while the new content resolves. */
+.tnc-loader .club-main {min-height:calc(100dvh - 4rem)}
+.tnc-progress {position:fixed;z-index:100;inset:0 0 auto;pointer-events:none;height:2px;overflow:hidden}
+.tnc-progress::before {content:"";display:block;height:100%;width:36%;background:hsl(var(--foreground))}
+.tnc-shortcut[aria-current="page"]::after {content:"";position:absolute;inset:0 26% auto;height:2px;background:currentColor;border-radius:2px}
+.tnc-shortcut[aria-current="page"] {font-weight:600}
+.tnc-route .club-box:focus-visible, .club-tabs button:focus-visible, .tnc-shortcut:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference) {
+  .tnc-progress::before {transform:translateX(-105%);animation:tnc-sweep 1.25s .12s ease-in-out infinite}
+  .tnc-route > main:not(.tnc-loader), .tnc-route > nav + div:not(.fixed), .tnc-route [role="tabpanel"][data-state="active"] {animation:tnc-arrive .21s cubic-bezier(.2,.7,.3,1)}
+  .tnc-route .club-story, .tnc-route a.club-box {animation:tnc-arrive .18s ease-out}
+  .tnc-shortcut svg, .club-primary, .club-tabs button {transition:transform .16s ease,background-color .16s ease,color .16s ease}
+  .tnc-shortcut[aria-current="page"] svg {transform:translateY(-2px)}
+  .club-primary:active,.club-tabs button:active {transform:scale(.97)}
+  .tnc-placeholder.animate-pulse, .club-skeleton {
+    background-image:linear-gradient(100deg,transparent 28%,hsl(var(--foreground) / .055) 50%,transparent 72%);
+    background-size:230% 100%;animation:tnc-shimmer 1.7s linear infinite
+  }
+}
+@keyframes tnc-arrive {from {opacity:.45;translate:0 4px}to{opacity:1;translate:0 0}}
+@keyframes tnc-shimmer {from{background-position:130% 0}to{background-position:-110% 0}}
+@keyframes tnc-sweep {to{transform:translateX(282%)}}
+
+.tnc-access {background:radial-gradient(ellipse at 50% 32%,hsl(var(--foreground)/.065),transparent 58%),hsl(var(--background))}
+.tnc-access input,.tnc-access button[type=submit] {min-height:44px;border-radius:.65rem}
+.tnc-access input {font-size:16px}
+.tnc-work:hover {border-color:hsl(var(--foreground)/.38)}
+@media(prefers-reduced-motion:no-preference) {
+ .tnc-access > div {animation:tnc-arrive .2s ease-out}
+ .tnc-work svg:last-child {transition:translate .18s}
+ .tnc-work:hover svg:last-child {translate:2px -2px}
+}
+@media(max-width:639px) {
+ .club-hero {margin-bottom:1.25rem;gap:.85rem}
+ .club-hero h1 {font-size:1.55rem;line-height:1.18}
+ .club-main {padding-top:1.25rem}
+ .club-tabs button {padding:.55rem .68rem;font-size:.8125rem}
+ .club-primary {padding:.7rem .95rem}
+ .club-story {padding:.9rem .25rem}
+ .tnc-work {padding:1rem}
+}
+@media(max-width:639px) {
+  [aria-label="Activity feed"] > .club-tabs:has(> :nth-child(6)), [aria-label="News feed"] .club-tabs:has(> :nth-child(6)) {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;
+  }
+  [aria-label="Activity feed"] > .club-tabs:has(> :nth-child(8)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+  [aria-label="Activity feed"] > .club-tabs button,[aria-label="News feed"] .club-tabs button {padding-inline:.125rem;justify-content:center}
+}

@@ -1,3 +1,4 @@
+import { meetsAssurance } from '../_shared/assurance.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { readJson } from '../_shared/readJson.ts';
 import {
@@ -46,6 +47,7 @@ Deno.serve(async (req) => {
       error,
     } = await db.auth.getUser(jwt);
     if (error || !user) return reply({ error: 'Sign in required' }, 401);
+    if (!await meetsAssurance(db, jwt, user)) return reply({ error: 'Verification required' }, 403);
     const request = await readJson(req, 350000);
     if ('error' in request)
       return reply({ error: request.error }, request.status);

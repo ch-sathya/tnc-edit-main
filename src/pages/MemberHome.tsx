@@ -1,3 +1,4 @@
+import PageLoader from '@/components/PageLoader';
 import { useGroupsForFeed } from '@/hooks/useGroupsForFeed';
 import { Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -16,10 +17,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 export default function MemberHome() {
   const { user, loading } = useAuth();
-  if (loading)
-    return (
-      <main role="status" className="club-skeleton" aria-label="Loading Home" />
-    );
+  if (loading) return <PageLoader session />;
   return user ? (
     <Dashboard key={user.id} id={user.id} />
   ) : (
@@ -144,7 +142,7 @@ function Dashboard({ id }: { id: string }) {
             ) : null,
           )}
           {work.slice(0, 3).map((w) => (
-            <Link key={w.url} to={w.url} className="club-box min-w-0">
+            <Link key={w.url} to={w.url} className="club-box tnc-work min-w-0">
               <span className="flex gap-2 items-center text-xs text-muted-foreground">
                 {w.room ? <Radio size={16} /> : <FolderCode size={16} />}
                 {w.room ? 'Room' : 'Project'}

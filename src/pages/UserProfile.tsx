@@ -1,6 +1,7 @@
+import PageLoader from '@/components/PageLoader';
 import NotFound from './NotFound';
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import Navigation from '@/components/Navigation';
 import { ShareModal } from '@/components/ShareModal';
@@ -26,7 +27,6 @@ import {
   Clock,
   MessageCircle,
   ExternalLink,
-  Loader2,
 } from 'lucide-react';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
 import { AvailabilityBadge } from '@/components/profile/AvailabilityBadge';
@@ -91,6 +91,10 @@ const UserProfile = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
+  const {hash}=useLocation();
+  useEffect(()=>{
+    if(!loading&&hash==='#repositories')document.getElementById('repositories')?.scrollIntoView();
+  },[loading,hash,repositories]);
   const [notFound, setNotFound] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending_sent' | 'pending_received' | 'connected'>('none');
   const [sendingRequest, setSendingRequest] = useState(false);
@@ -293,19 +297,7 @@ const UserProfile = () => {
 
   const isOwnProfile = user?.id === resolvedUserId;
 
-  if (loading) {
-    return (
-      <>
-        <Navigation />
-        <div className="min-h-screen bg-transparent">
-          <div className="container mx-auto py-16 px-4 max-w-5xl flex items-center justify-center text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin text-primary mr-2" aria-hidden="true" />
-            <span className="text-sm">Loading profile…</span>
-          </div>
-        </div>
-      </>
-    );
-  }
+  if (loading) return <PageLoader />;
 
   if (notFound || !profile) {
     return (

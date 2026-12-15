@@ -1,3 +1,4 @@
+import {FeedPlaceholder} from '@/components/PageLoader';
 import { ScheduledList } from '@/components/community/Publishing';
 import {RequestMembership} from '@/components/community/JoinRequests';
 import {ModerationQueue} from '@/components/community/Moderation';
@@ -94,7 +95,7 @@ const Community = () => {
   };
 
   if (selectedGroupId && groupLoading) {
-    return <><Navigation /><main className="container mx-auto max-w-6xl px-4 py-12 text-center text-muted-foreground" role="status">Loading community…</main></>;
+    return <><Navigation /><main className="container mx-auto max-w-6xl px-4 py-12 text-center text-muted-foreground" ><FeedPlaceholder label="Loading community" /></main></>;
   }
 
   if (selectedGroupId && (groupError || !selectedGroup)) {
@@ -254,7 +255,7 @@ const Community = () => {
                         {import.meta.env.VITE_COMMUNITY_PUBLISHING === 'true' && selectedGroup.is_member && <ScheduledList group={selectedGroupId} />}
                         {/* Posts feed */}
                         {postsLoading ? (
-                          <div className="text-center text-muted-foreground py-12">Loading posts...</div>
+                          <FeedPlaceholder label="Loading posts" />
                         ) : visiblePosts && visiblePosts.length > 0 ? (
                           <div className="space-y-2">
                             {visiblePosts.map(post => (

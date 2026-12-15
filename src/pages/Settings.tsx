@@ -1,3 +1,5 @@
+import {AccountMfa} from '@/components/AccountMfa';
+import PreferenceTransfer from '@/components/PreferenceTransfer';
 import {useTheme} from 'next-themes';
 import ReadingSettings from '@/components/ReadingSettings';
 import { useBadgePreferences } from '@/hooks/useBadgePreferences';
@@ -168,6 +170,7 @@ const Settings = () => {
 
             {/* Account Settings */}
             <TabsContent value="account" className="space-y-6">
+              {user && import.meta.env.VITE_ACCOUNT_MFA==="true" && <AccountMfa key={user.id} id={user.id}/>}
               <Card>
                 <CardHeader>
                   <CardTitle>Profile Picture</CardTitle>
@@ -302,6 +305,7 @@ const Settings = () => {
             {/* Appearance Settings */}
             <TabsContent value="appearance" className="space-y-6">
               {user && <ReadingSettings id={user.id}/> }
+              {user && <PreferenceTransfer key={user.id} id={user.id}/>}
               <Card>
                 <CardHeader>
                   <CardTitle>Theme</CardTitle>

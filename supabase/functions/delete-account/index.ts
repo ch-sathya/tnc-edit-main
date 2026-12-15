@@ -1,3 +1,4 @@
+import { meetsAssurance } from '../_shared/assurance.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 
 const corsHeaders = {
@@ -47,6 +48,11 @@ Deno.serve(async (req) => {
     }
 
 
+    if (!await meetsAssurance(supabaseClient, authHeader.slice(7), user)) {
+      return new Response(JSON.stringify({error:'Verification required'}), {
+        status:403, headers:{...corsHeaders, 'Content-Type':'application/json'}
+      })
+    }
     // Delete user data using the secure database function
     const { data: deleteResult, error: deleteDataError } = await supabaseClient
       .rpc('delete_user_account_data', { target_user_id: user.id })

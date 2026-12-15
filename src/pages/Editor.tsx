@@ -1,3 +1,4 @@
+import PageLoader from '@/components/PageLoader';
 import { rememberWorkspace } from '@/hooks/useReading';
 import { useEditGuard } from '@/hooks/useEditGuard';
 import { fileSaves } from '@/lib/fileSaves';
@@ -12,7 +13,6 @@ import { EditorMain } from '@/components/editor/EditorMain';
 import { EditorTerminal } from '@/components/editor/EditorTerminal';
 import { EditorToolbar } from '@/components/editor/EditorToolbar';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
 import { executeCode } from '@/lib/codeExecution';
 import ConfirmationDialog from '@/components/ConfirmationDialog';
 
@@ -36,7 +36,7 @@ interface Project {
 const Editor = () => {
   const { projectId } = useParams();
   const { user, loading } = useAuth();
-  if (loading) return <div role="status">Loading editor…</div>;
+  if (loading) return <PageLoader />;
   return <ProjectEditor key={projectId + ':' + user?.id} userId={user?.id} />;
 };
 
@@ -411,13 +411,7 @@ const ProjectEditor = ({ userId }: { userId?: string }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeFile, saveFile]);
 
-  if (userId && loading) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  if (userId && loading) return <PageLoader />;
 
   if (!userId) {
     return (

@@ -148,7 +148,7 @@ def inspect(page):
         assert page.goto(BASE + path).status == 200
         page.wait_for_function('''() => {
           const text = document.body.innerText.trim();
-          return text.length > 18 && !/^(Checking your session|Loading editor|The Night Club · Loading)/.test(text)
+          return !document.querySelector("#tnc-boot,.tnc-loader") && text.length > 18 && !/^(Checking your session|Loading editor|The Night Club · Loading)/.test(text)
         }''')
         if template == '/dashboard':
             page.wait_for_url(BASE + '/home')
@@ -389,10 +389,18 @@ def workspaces(page):
             expect(button).to_be_in_viewport(ratio=0.99)
             assert button.bounding_box()['height'] >= 40, control
     page.set_viewport_size({'width': 375, 'height': 810})
+    page.get_by_role('button',name='Show problems',exact=True).click()
+    page.get_by_role('dialog',name='Problems').wait_for()
+    page.keyboard.press('Escape')
+    page.get_by_role('dialog').wait_for(state='hidden')
     page.keyboard.press('Control+Shift+P')
     page.get_by_label('Commands', exact=True).fill('Search workspace')
     page.keyboard.press('Enter')
-    page.get_by_role('dialog').get_by_label('Search', exact=True).fill('console.log')
+    search=page.get_by_role('dialog').get_by_label('Search', exact=True)
+    search.fill('CONSOLE.LOG')
+    page.get_by_role('button',name='Match case').click()
+    page.get_by_text('0 matches',exact=True).wait_for()
+    search.fill('console.log')
     page.get_by_role('dialog').get_by_text('/sample.js:1', exact=True).wait_for()
     page.keyboard.press('Enter')
     page.get_by_role('dialog').wait_for(state='hidden')
@@ -579,6 +587,11 @@ def home_fixture(route):
                       source='Browser Weekly', category='tech', created_at=stamp)]
     }
     params = parse_qs(urlparse(route.request.url).query)
+    if name=='community_groups' and 'name' in params:
+        assert params['is_private']==['eq.false']
+        return route.fulfill(json=[dict(id='group',name='Browser tools')])
+    if name=='news' and 'title' in params:
+        assert params['published']==['eq.true']
     if name == 'community_posts' and 'content' in params:
         assert params['group_id'] == ['in.(group)']
         return route.fulfill(json=[dict(id='reply', group_id='group', title='Public discussion', comment_count=2)])
@@ -604,6 +617,14 @@ def check_home(browser):
 
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
         expect(page.get_by_role('button', name='Hidden', exact=True)).to_be_in_viewport(ratio=0.99)
+    page.get_by_role('button',name='Search The Night Club').click()
+    dialog=page.get_by_role('dialog',name='Search The Night Club')
+    dialog.get_by_role('combobox').fill('browser')
+    dialog.get_by_text('Browser tools',exact=True).wait_for()
+    dialog.get_by_text('Meet the latest browser developer tools',exact=True).wait_for()
+    expect(dialog.get_by_text('Members only')).to_have_count(0)
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
     page.get_by_role('button',name='Save',exact=True).first.click()
     page.get_by_role('button',name='Saved',exact=True).first.click()
     expect(page.get_by_role('article')).to_have_count(1)
@@ -655,6 +676,17 @@ def check_home(browser):
     page.get_by_label('Discussion text').fill('A private draft')
     expect(page.get_by_role('button', name='Post to community')).to_be_enabled()
     page.goto(BASE + '/settings?tab=appearance')
+    with page.expect_download() as downloaded:
+        press('Export preferences')
+    exported=downloaded.value.path()
+    import json
+    contents=json.loads(exported.read_text())
+    assert 'history' not in contents and 'saved' not in contents
+    contents.update(compact=True,keywords=['test phrase'])
+    page.get_by_label('Preference file').set_input_files(dict(name='feed.json',mimeType='application/json',buffer=json.dumps(contents).encode()))
+    press('Apply preferences')
+    press('Unmute test phrase')
+    assert page.evaluate("key=>JSON.parse(localStorage.getItem(key)).compact",key)
     page.get_by_label('Muted keywords', exact=True).fill('BROWSER Developer')
     press('Mute')
     page.get_by_role('button', name='Unmute browser developer').wait_for()
@@ -674,6 +706,45 @@ def check_home(browser):
     assert page.evaluate('document.body.scrollWidth<=innerWidth')
     print('Populated Home, login, bookmarks, public discussions, topic filters and keyword mutes passed')
     page.close()
+
+def check_loading(browser):
+    for motion,width in [('reduce',320),('no-preference',1280)]:
+        page=browser.new_page(reduced_motion=motion,viewport={'width':width,'height':800})
+        page.set_default_timeout(12000)
+        waiting=[]
+        def hold(route):
+            if re.search('/assets/(index|News)-[A-Za-z0-9_-]+[.]js$',route.request.url):
+                waiting.append(route)
+                return
+            return respond(route)
+        page.route('**/*',hold)
+        page.route_web_socket('**/*',lambda socket:None)
+        page.goto(BASE+'/news',wait_until='commit')
+        page.locator('#tnc-boot').wait_for()
+        def release(name):
+            for _ in range(100):
+                for req in waiting:
+                    if '/assets/'+name+'-' in req.request.url:
+                        req.continue_()
+                        waiting.remove(req)
+                        return
+                page.wait_for_timeout(50)
+            raise AssertionError(name+' bundle not requested')
+        release('index')
+        page.locator('.tnc-loader').wait_for()
+        assert page.evaluate('document.body.scrollWidth<=innerWidth')
+        animated=page.locator('.tnc-loader .tnc-progress').evaluate("el=>getComputedStyle(el,'::before').animationName!=='none'")
+        assert animated==(motion=='no-preference')
+        release('News')
+        page.get_by_role('heading',name='Technology & AI News').wait_for()
+        page.locator('.tnc-loader').wait_for(state='detached')
+        if width==320:
+            page.get_by_label('News category',exact=True).select_option('software')
+            page.get_by_label('News topic',exact=True).select_option('tools')
+            assert parse_qs(urlparse(page.url).query)=={'category':['software'],'topic':['tools']}
+            assert page.evaluate('document.body.scrollWidth<=innerWidth')
+        page.close()
+    print('Boot, delayed route loading, reduced motion and compact news passed',flush=True)
 
 def run_checks(pw):
     browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
@@ -703,6 +774,7 @@ def run_checks(pw):
     release_flows(page)
     inspect(page)
     assert not errors, errors
+    check_loading(browser)
     check_home(browser)
     browser.close()
 
