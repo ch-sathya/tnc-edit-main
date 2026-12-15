@@ -1,3 +1,4 @@
+import {RequestMembership} from '@/components/community/JoinRequests';
 import React, { useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -332,6 +333,7 @@ const GroupCard: React.FC<GroupCardProps> = ({
       );
     }
 
+    if(import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&!group.is_member&&!group.is_owner&&group.is_private!==false)return <RequestMembership group={group.id}/>;
     // Non-members see join button prominently
     if (!group.is_member && !group.is_owner) {
       return (

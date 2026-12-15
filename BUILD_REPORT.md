@@ -182,3 +182,9 @@ The isolated browser suite checks theme changes, both creation shortcuts, public
 Saved, Hidden and History resolve references independently of the current feed in pages of 12. Home combines news and community. The separate feeds show their own type. Only references are saved per account in browser storage. History is opt-in and capped at 100. Pause it or forget individual items, or clear it from Appearance. Hiding removes items from standard feeds, while direct links and explicitly saved items remain available. Private posts are filtered by current membership when loading the list, and unavailable entries can be removed without displaying their title.
 
 The synthetic browser run covers an older story, revoked membership, hide and restore, opt-in history, forgetting and pausing. All 241 tests across 33 suites passed locally. No migration is required for the reading lists.
+
+## Build 27 candidate — Moderation and private group requests
+
+Implemented post and comment reports, optional context, deduplication, submission limits, moderator review, thread locking, dismissal and resolved decisions. Private membership requests support withdrawal and moderator approval or decline. Restricted ordinary self-service joins to public groups. Added database checks for protected post fields and comment creation on locked threads.
+
+The migration was exercised only with synthetic PostgreSQL records. Browser fixtures check the report, approve, lock and resolved screens at 375 pixels. The candidate requires VITE_COMMUNITY_REVIEW=true and the new migration. Production and the public Build 26 site have not enabled these controls. See BETA.md for hosted checks.

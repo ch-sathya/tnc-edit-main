@@ -1,3 +1,5 @@
+import {RequestMembership} from '@/components/community/JoinRequests';
+import {ModerationQueue} from '@/components/community/Moderation';
 import {useReading} from '@/hooks/useReading';
 import {postLink} from '@/lib/reading';
 import {ClubFeed} from '@/components/ClubFeed';
@@ -150,7 +152,7 @@ const Community = () => {
                 </div>
 
                 {/* View tabs */}
-                <div className="mt-4 flex gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button
                     variant={activeView === 'posts' ? 'default' : 'ghost'}
                     size="sm"
@@ -167,6 +169,7 @@ const Community = () => {
                       Chat
                     </Button>
                   )}
+                  {import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&user&&isMod&&<ModerationQueue key={selectedGroupId+user.id} group={selectedGroupId} id={user.id}/>}
                   {/* Mobile group controls (sidebar is hidden on small screens) */}
                   <div className="ml-auto flex gap-1 lg:hidden">
                     <Button variant="ghost" size="sm" aria-label="Members" onClick={() => setShowMembersModal(true)}>
@@ -184,6 +187,7 @@ const Community = () => {
                         </Button>
                       )
                     ) : (
+                      import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&selectedGroup.is_private!==false?<RequestMembership group={selectedGroupId}/>:
                       <Button size="sm" onClick={() => joinMutation.mutate(selectedGroupId)}>
                         <UserPlus className="h-4 w-4 mr-1" />Join
                       </Button>

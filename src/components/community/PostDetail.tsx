@@ -1,3 +1,4 @@
+import {ReportButton} from './Moderation';
 import {postLink} from '@/lib/reading';
 import {useRecordView} from '@/hooks/useReading';
 import ReadingActions from '@/components/ReadingActions';
@@ -155,7 +156,7 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
         </CardContent>
       </Card>
 
-      {user&&<div className="club-actions"><ReadingActions id={user.id} url={url}/></div>}
+      {user&&<div className="club-actions"><ReadingActions id={user.id} url={url}/>{import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&<ReportButton post={post.id}/>}</div>}
       {/* Comment box */}
       {!post.is_locked && user && (
         <Card>
@@ -258,7 +259,7 @@ const CommentThread: React.FC<CommentThreadProps> = ({
         <div hidden={collapsed}>
         <p className="text-sm text-foreground whitespace-pre-wrap break-words mb-1.5">{comment.content}</p>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-0.5">
             <Button
               variant="ghost" size="icon"
@@ -281,6 +282,7 @@ const CommentThread: React.FC<CommentThreadProps> = ({
             </Button>
           </div>
 
+          {import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&user&&<ReportButton post={postId} comment={comment.id}/>}
           {!isLocked && user && depth < 4 && (
             <Button
               variant="ghost" size="sm"

@@ -1,3 +1,4 @@
+import {RequestMembership} from '@/components/community/JoinRequests';
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -45,7 +46,7 @@ const GroupSidebar: React.FC<GroupSidebarProps> = ({ group, onJoin, onLeave, onS
 
           {/* Actions */}
           <div className="space-y-2">
-            {!group.is_member && !group.is_owner && onJoin && (
+            {!group.is_member && !group.is_owner && onJoin && (import.meta.env.VITE_COMMUNITY_REVIEW==='true'&&group.is_private!==false?<RequestMembership group={group.id}/>:
               <Button onClick={onJoin} className="w-full" size="sm">
                 <UserPlus className="h-4 w-4 mr-2" />
                 Join Community

@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      community_join_requests: {
+        Row: {id:string;group_id:string;applicant:string;requested_at:string}
+        Insert: {group_id:string;applicant:string}
+        Update: never
+        Relationships: []
+      }
       activities: {
         Row: {
           action: string
@@ -1477,6 +1483,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      review_join_request: {
+        Args: {p_request:string;p_approve:boolean}
+        Returns: undefined
+      }
+      report_discussion: {
+        Args: { p_post: string; p_comment: string | null; p_reason: string; p_detail: string }
+        Returns: undefined
+      }
+      resolve_discussion_report: {
+        Args: { p_report: string; p_decision: 'dismiss' | 'lock' }
+        Returns: undefined
+      }
+      discussion_reports: {
+        Args: { p_group: string; p_closed: boolean }
+        Returns: {
+          report_id: string; discussion_id: string; reply_id: string | null
+          headline: string; excerpt: string | null; reason: string; detail: string
+          submitted_at: string; decision: 'dismiss' | 'lock' | null; reviewed_at: string | null
+        }[]
+      }
       delete_user_account_data: {
         Args: { target_user_id: string }
         Returns: Json

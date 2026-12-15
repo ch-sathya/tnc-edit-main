@@ -26,6 +26,7 @@ jobs:
         run: PATH="$(pg_config --bindir):$PATH" npm run test:postgres
       - run: node scripts/check-notification-realtime.mjs
       - run: npm run test:entitlements
+      - run: node scripts/check-moderation.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
@@ -53,9 +54,10 @@ jobs:
           "$RUNNER_TEMP/qa/bin/python" scripts/check-routes.py
       - name: Exercise the GitHub workspace with synthetic installation data
         run: |
-          VITE_GITHUB_WORKSPACE=true npm run build
+          VITE_COMMUNITY_REVIEW=true VITE_GITHUB_WORKSPACE=true npm run build
           ./node_modules/.bin/vite preview --host 127.0.0.1 --port 3000 --strictPort &
           server=$!
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ -o /dev/null
           "$RUNNER_TEMP/qa/bin/python" scripts/check-github-ui.py
+          "$RUNNER_TEMP/qa/bin/python" scripts/check-moderation-ui.py
