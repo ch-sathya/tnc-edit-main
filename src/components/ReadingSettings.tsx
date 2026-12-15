@@ -1,3 +1,4 @@
+import NewsPreferences from './NewsPreferences';
 import { useReading } from '@/hooks/useReading';
 import { Switch } from '@/components/ui/switch';
 
@@ -50,6 +51,7 @@ export default function ReadingSettings({ id }: { id: string }) {
           </button>
         ))}
       </div>
+      <NewsPreferences id={id}/>
       {(['sources', 'muted'] as const).map((field) => (
         <div key={field}>
           <h3 className="font-medium">

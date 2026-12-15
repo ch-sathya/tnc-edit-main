@@ -192,3 +192,9 @@ The migration was exercised only with synthetic PostgreSQL records. Browser fixt
 ## Build 27 public frontend — Mobile reading controls and community directory
 
 The public frontend keeps the moderation and GitHub flags off. The reading controls wrap on narrow screens. Browser checks require the final control to be visible at 320, 375 and 1280 pixels. The signed-in directory uses an aggregate count with the group query plus one membership lookup, replacing two extra requests per group. Group detail uses the count value instead of the number of rows in the aggregate response. These changes require no migration.
+
+## Build 28 public frontend — News discovery
+
+News supports topic filters and follows, publisher browsing, keyword muting in Settings → Appearance, and related articles. Category, topic and feed view survive an article round trip. Home uses the same topic and mute rules. Topic matches are inferred from the loaded headlines, summaries and tags. Counts cover the loaded selection. The 24-hour notice uses the newest article date and cannot establish importer health. Preferences stay in the current browser per account. Direct links and reading lists remain available.
+
+No database or importer changes are needed. Hosted moderation, GitHub App integration and production verification remain subject to the checks in BETA.md.

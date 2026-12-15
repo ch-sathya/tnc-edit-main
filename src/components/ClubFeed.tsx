@@ -1,3 +1,4 @@
+import { allowedStory, follows } from '@/lib/newsDiscovery';
 import ReadingActions from '@/components/ReadingActions';
 import ReadingList from '@/components/ReadingList';
 import { isLibrary, libraryModes } from '@/lib/reading';
@@ -68,7 +69,7 @@ export function ClubFeed({
       (
         await supabase
           .from('news')
-          .select('id,title,excerpt,category,created_at,source')
+          .select('id,title,excerpt,category,created_at,source,tags')
           .eq('published', true)
           .order('created_at', { ascending: false })
           .limit(40)
@@ -91,16 +92,19 @@ export function ClubFeed({
       };
     }),
     ...(news.data ?? [])
-      .filter((n) => !prefs.muted.includes(n.source ?? ''))
+      .map((n) => ({
+        ...n,
+        summary: n.excerpt,
+        author: n.source || 'The Night Club',
+      }))
+      .filter((n) => allowedStory(n, prefs))
       .map((n) => ({
         post: null,
         label: n.source || n.category,
         title: n.title,
         text: n.excerpt,
         date: n.created_at,
-        following:
-          prefs.sources.includes(n.source ?? '') ||
-          prefs.interests.includes(n.category ?? ''),
+        following: follows(n, prefs),
         url: '/news/' + n.id,
         rank: 0,
       })),

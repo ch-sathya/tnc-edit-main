@@ -561,6 +561,8 @@ def community(page):
 
 
 def home_fixture(route):
+    if '/rest/v1/' not in urlparse(route.request.url).path:
+        return respond(route)
     name=urlparse(route.request.url).path.split('/')[-1]
     stamp='2026-12-01T12:00:00Z'
     tables = {
@@ -652,7 +654,25 @@ def check_home(browser):
     page.get_by_label('Post to community').select_option('secret')
     page.get_by_label('Discussion text').fill('A private draft')
     expect(page.get_by_role('button', name='Post to community')).to_be_enabled()
-    print('Populated Home, login, bookmarks and public discussion filter passed')
+    page.goto(BASE + '/settings?tab=appearance')
+    page.get_by_label('Muted keywords', exact=True).fill('BROWSER Developer')
+    press('Mute')
+    page.get_by_role('button', name='Unmute browser developer').wait_for()
+    page.goto(BASE + '/news')
+    page.get_by_text('No matching stories', exact=False).wait_for()
+    expect(page.get_by_text('Meet the latest browser developer tools')).to_have_count(0)
+    page.goto(BASE + '/settings?tab=appearance')
+    press('Unmute browser developer')
+    page.goto(BASE + '/news?topic=tools')
+    press('Follow topic')
+    press('Following')
+    page.get_by_text('Meet the latest browser developer tools').first.click()
+    page.wait_for_url(BASE + '/news/story')
+    press('Go back to news list')
+    page.get_by_role('button', name='Unfollow topic').wait_for()
+    assert parse_qs(urlparse(page.url).query) == {'topic':['tools'], 'view':['Following']}
+    assert page.evaluate('document.body.scrollWidth<=innerWidth')
+    print('Populated Home, login, bookmarks, public discussions, topic filters and keyword mutes passed')
     page.close()
 
 def run_checks(pw):

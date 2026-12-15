@@ -8,6 +8,7 @@ export type Reading = {
   trackHistory: boolean;
   sources: string[];
   muted: string[];
+  keywords: string[];
   interests: string[];
   personalized: boolean;
   compact: boolean;
@@ -20,6 +21,7 @@ const defaults: Reading = {
   trackHistory: false,
   sources: [],
   muted: [],
+  keywords: [],
   interests: [],
   personalized: true,
   compact: false,
@@ -43,6 +45,7 @@ function parse(raw: string): Reading {
       'hidden',
       'sources',
       'muted',
+      'keywords',
       'interests',
       'recent',
     ] as const) {
@@ -93,7 +96,14 @@ export function useReading(id = '') {
   const prefs = parse(useSyncExternalStore(subscribe, () => read(id)));
   const update = (patch: Partial<Reading>) => write(id, patch);
   const toggle = (
-    field: 'saved' | 'hidden' | 'history' | 'sources' | 'muted' | 'interests',
+    field:
+      | 'saved'
+      | 'hidden'
+      | 'history'
+      | 'sources'
+      | 'muted'
+      | 'keywords'
+      | 'interests',
     value: string,
   ) => {
     const list = prefs[field];

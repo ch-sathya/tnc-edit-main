@@ -1,13 +1,17 @@
 import StoryDiscussion from './StoryDiscussion';
 import React from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, ExternalLink, Clock, User, Calendar, Share2 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
-import { useNewsArticle } from '@/hooks/useNews';
+import { useAuth } from '@/hooks/useAuth';
+import { useReading } from '@/hooks/useReading';
+import { publisher, relatedStories } from '@/lib/newsDiscovery';
+import type { NewsArticle as Story } from '@/types/community';
+import { useNewsArticle, useNewsStatus } from '@/hooks/useNews';
 import { toast } from 'sonner';
 import { NewsArticleSkeleton } from '@/components/LoadingSkeletons';
 import RetryHandler from '@/components/RetryHandler';
@@ -19,6 +23,7 @@ import { useErrorHandler } from '@/hooks/useErrorHandler';
  */
 export const NewsArticle: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { data: article, isLoading, error, refetch } = useNewsArticle(id || '');
   
@@ -29,7 +34,8 @@ export const NewsArticle: React.FC = () => {
   });
 
   const handleBackToNews = () => {
-    navigate('/news');
+    if (location.state?.fromNews) navigate(-1);
+    else navigate('/news');
   };
 
   const handleShareArticle = async () => {
@@ -52,17 +58,7 @@ export const NewsArticle: React.FC = () => {
     }
   };
 
-  const getSafeSourceUrl = (sourceUrl: string | undefined) => {
-    if (!sourceUrl) return null;
-    try {
-      const url = new URL(sourceUrl);
-      return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const sourceUrl = getSafeSourceUrl(article?.source_url);
+  const sourceUrl = publisher(article?.source_url);
   const sourceHostname = sourceUrl?.hostname;
 
   const handleOpenOriginal = () => {
@@ -340,9 +336,28 @@ export const NewsArticle: React.FC = () => {
           </Card>
         </article>
         <StoryDiscussion key={article.id} story={article.id} title={article.title} author={article.author}/>
+        <RelatedStories current={article} />
       </div>
     </main>
   );
 };
 
 export default NewsArticle;
+function RelatedStories({ current }: { current: Story }) {
+  const { user } = useAuth();
+  const { prefs } = useReading(user?.id);
+  const { articles } = useNewsStatus({ limit: 24, category: current.category });
+  const related = relatedStories(current, articles, prefs);
+  if (!related.length) return null;
+  return (
+    <section className="club-box mt-6" aria-label="Related stories">
+      <h2 className="font-semibold mb-2">Related stories</h2>
+      {related.map(story => (
+        <Link className="block border-t py-3 hover:underline" key={story.id} to={'/news/' + story.id}>
+          <span className="block text-xs text-muted-foreground">{story.author}</span>
+          {story.title}
+        </Link>
+      ))}
+    </section>
+  );
+}
