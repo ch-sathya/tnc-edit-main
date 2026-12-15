@@ -1,3 +1,5 @@
+import {useReading} from '@/hooks/useReading';
+import {postLink} from '@/lib/reading';
 import {ClubFeed} from '@/components/ClubFeed';
 import React, { useState } from 'react';
 import Navigation from '@/components/Navigation';
@@ -42,6 +44,8 @@ const Community = () => {
 
   const { data: selectedGroup, isLoading: groupLoading, error: groupError } = useCommunityGroup(selectedGroupId || '');
   const { data: posts, isLoading: postsLoading } = useCommunityPosts(selectedGroupId || '', sortBy, selectedPostId);
+  const {prefs}=useReading(user?.id);
+  const visiblePosts=posts?.filter(p=>!prefs.hidden.includes(postLink(p.group_id,p.id)));
   const joinMutation = useJoinCommunityGroup();
   const leaveMutation = useLeaveCommunityGroup();
 
@@ -245,9 +249,9 @@ const Community = () => {
                         {/* Posts feed */}
                         {postsLoading ? (
                           <div className="text-center text-muted-foreground py-12">Loading posts...</div>
-                        ) : posts && posts.length > 0 ? (
+                        ) : visiblePosts && visiblePosts.length > 0 ? (
                           <div className="space-y-2">
-                            {posts.map(post => (
+                            {visiblePosts.map(post => (
                               <PostCard
                                 key={post.id}
                                 post={post}
@@ -258,8 +262,8 @@ const Community = () => {
                           </div>
                         ) : (
                           <div className="text-center py-16 text-muted-foreground">
-                            <p className="text-lg font-medium mb-2">No posts yet</p>
-                            <p className="text-sm mb-4">Be the first to start a discussion!</p>
+                            <p className="text-lg font-medium mb-2">{posts?.length?'Posts hidden':'No posts yet'}</p>
+                            <p className="text-sm mb-4">{posts?.length?'Open Hidden in Community to restore posts.':'Be the first to start a discussion!'}</p>
                             {selectedGroup.is_member && (
                               <Button onClick={() => setShowCreatePostModal(true)}>
                                 <Plus className="h-4 w-4 mr-2" />Create Post

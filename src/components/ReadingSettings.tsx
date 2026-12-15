@@ -23,6 +23,21 @@ export default function ReadingSettings({ id }: { id: string }) {
           onCheckedChange={(compact) => update({ compact })}
         />
       </label>
+      <label className="club-row">
+        Remember opened posts and stories
+        <Switch
+          checked={prefs.trackHistory}
+          onCheckedChange={(trackHistory) => update({ trackHistory })}
+        />
+      </label>
+      {prefs.history.length > 0 && (
+        <button
+          className="underline text-sm"
+          onClick={() => update({ history: [] })}
+        >
+          Clear reading history ({prefs.history.length})
+        </button>
+      )}
       <h3>Favorite topics</h3>
       <div className="club-tabs flex-wrap">
         {['ai', 'tech', 'software', 'development'].map((t) => (

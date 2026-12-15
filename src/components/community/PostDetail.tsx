@@ -1,3 +1,6 @@
+import {postLink} from '@/lib/reading';
+import {useRecordView} from '@/hooks/useReading';
+import ReadingActions from '@/components/ReadingActions';
 import {Link} from 'react-router-dom';
 import {signInPath} from '@/lib/safeRedirect';
 import React, { useState } from 'react';
@@ -46,6 +49,8 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
 
   const [order,setOrder]=useState('Top');
   const story=post.content?.match(/^\[Story (\/news\/[a-zA-Z0-9_-]+)\]/);
+  const url=postLink(post.group_id,post.id);
+  useRecordView(user?.id,url);
   const score = post.upvotes - post.downvotes;
   const authorName = post.author?.display_name || post.author?.username || 'Anonymous';
 
@@ -150,6 +155,7 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
         </CardContent>
       </Card>
 
+      {user&&<div className="club-actions"><ReadingActions id={user.id} url={url}/></div>}
       {/* Comment box */}
       {!post.is_locked && user && (
         <Card>

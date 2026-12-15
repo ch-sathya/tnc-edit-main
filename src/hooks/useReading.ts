@@ -1,7 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { remember } from '@/lib/reading';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export type Reading = {
   saved: string[];
+  history: string[];
+  hidden: string[];
+  trackHistory: boolean;
   sources: string[];
   muted: string[];
   interests: string[];
@@ -11,6 +15,9 @@ export type Reading = {
 };
 const defaults: Reading = {
   saved: [],
+  history: [],
+  hidden: [],
+  trackHistory: false,
   sources: [],
   muted: [],
   interests: [],
@@ -32,6 +39,8 @@ function parse(raw: string): Reading {
     const result = { ...defaults };
     for (const field of [
       'saved',
+      'history',
+      'hidden',
       'sources',
       'muted',
       'interests',
@@ -44,6 +53,7 @@ function parse(raw: string): Reading {
     }
     return {
       ...result,
+      trackHistory: value.trackHistory === true,
       personalized: value.personalized !== false,
       compact: value.compact === true,
     };
@@ -83,7 +93,7 @@ export function useReading(id = '') {
   const prefs = parse(useSyncExternalStore(subscribe, () => read(id)));
   const update = (patch: Partial<Reading>) => write(id, patch);
   const toggle = (
-    field: 'saved' | 'sources' | 'muted' | 'interests',
+    field: 'saved' | 'hidden' | 'history' | 'sources' | 'muted' | 'interests',
     value: string,
   ) => {
     const list = prefs[field];
@@ -94,4 +104,13 @@ export function useReading(id = '') {
     });
   };
   return { prefs, update, toggle };
+}
+
+export function useRecordView(id: string | undefined, url: string) {
+  useEffect(() => {
+    if (!id) return;
+    const prefs = parse(read(id));
+    if (prefs.trackHistory && prefs.history[0] !== url)
+      write(id, { history: remember(prefs.history, url) });
+  }, [id, url]);
 }

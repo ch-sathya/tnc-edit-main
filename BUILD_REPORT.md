@@ -176,3 +176,9 @@ The isolated Deno checks cover OAuth, origin checks, session encryption, state r
 Home opens creation dialogs directly. Settings → Appearance now offers Dark, Light and System themes in this browser. The dedicated code room retains its dark workspace. Community adds tab-scoped draft saving, plain-text preview, comment ordering and collapsible reply branches. Published news stories list matching public discussions. Signed-in members can post a headline with a story link and their own text to a joined group. Votes and replies live on that group discussion. The story reference uses a validated internal path in existing post content and does not require a database migration.
 
 The isolated browser suite checks theme changes, both creation shortcuts, public-only group filters and a private draft without publishing. The GitHub integration stays disabled on the public build. Hosted grants and real multi-user isolation remain unverified. Local fixtures are not a production sign-off.
+
+## Build 26 — Reading lists and privacy
+
+Saved, Hidden and History resolve references independently of the current feed in pages of 12. Home combines news and community. The separate feeds show their own type. Only references are saved per account in browser storage. History is opt-in and capped at 100. Pause it or forget individual items, or clear it from Appearance. Hiding removes items from standard feeds, while direct links and explicitly saved items remain available. Private posts are filtered by current membership when loading the list, and unavailable entries can be removed without displaying their title.
+
+The synthetic browser run covers an older story, revoked membership, hide and restore, opt-in history, forgetting and pausing. All 241 tests across 33 suites passed locally. No migration is required for the reading lists.

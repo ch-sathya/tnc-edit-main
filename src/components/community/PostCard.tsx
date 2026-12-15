@@ -1,3 +1,5 @@
+import {postLink} from '@/lib/reading';
+import ReadingActions from '@/components/ReadingActions';
 import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -151,7 +153,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onOpenPost, isMod }) => {
             )}
 
             {/* Actions bar */}
-            <div className="flex items-center gap-3 mt-2">
+            <div className="flex items-center flex-wrap gap-1 mt-2">
               <Button
                 variant="ghost"
                 size="sm"
@@ -162,6 +164,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onOpenPost, isMod }) => {
                 {post.comment_count} {post.comment_count === 1 ? 'comment' : 'comments'}
               </Button>
 
+              {user&&<div className="club-actions mt-0"><ReadingActions id={user.id} url={postLink(post.group_id,post.id)}/></div>}
               {(isAuthor || isMod) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
@@ -183,7 +186,8 @@ const PostCard: React.FC<PostCardProps> = ({ post, onOpenPost, isMod }) => {
                         <DropdownMenuSeparator />
                       </>
                     )}
-                    {(isAuthor || isMod) && (
+                    {user&&<div className="club-actions mt-0"><ReadingActions id={user.id} url={postLink(post.group_id,post.id)}/></div>}
+              {(isAuthor || isMod) && (
                       <DropdownMenuItem 
                         onClick={() => deleteMutation.mutate(post.id)}
                         className="text-destructive focus:text-destructive"

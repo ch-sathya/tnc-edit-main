@@ -604,6 +604,44 @@ def check_home(browser):
     page.get_by_role('button',name='Save',exact=True).first.click()
     page.get_by_role('button',name='Saved',exact=True).first.click()
     expect(page.get_by_role('article')).to_have_count(1)
+    def press(name):
+        page.get_by_role('button', name=name, exact=True).first.click()
+    press('For you')
+    page.get_by_role('article').filter(has_text='shared types').get_by_role('button',name='Hide').click()
+    expect(page.get_by_text('How do you keep shared types in sync?')).to_have_count(0)
+    press('Hidden')
+    press('Unhide')
+    press('For you')
+    page.get_by_text('How do you keep shared types in sync?').wait_for()
+    press('History')
+    press('Enable history')
+    page.goto(BASE + '/news/story')
+    page.get_by_role('heading',name='Community discussions').wait_for()
+    page.goto(BASE + '/home')
+    press('History')
+    page.get_by_role('article').filter(has_text='Meet the latest browser developer tools').wait_for()
+    press('Forget')
+    press('Pause history')
+    key = 'tnc:reading:v1:' + OWNER
+    page.evaluate('''key => {
+        const prefs=JSON.parse(localStorage.getItem(key));
+        prefs.saved=['/community?group=secret&post=stale','/news/old'];
+        localStorage.setItem(key,JSON.stringify(prefs))
+    }''',key)
+    page.route('**/rest/v1/group_memberships?*',lambda route:route.fulfill(json=[]))
+    def archived(route):
+        if 'id' in parse_qs(urlparse(route.request.url).query):
+            return route.fulfill(json=[dict(id='old',title='Archived article',source='Archive')])
+        return route.fallback()
+    page.route('**/rest/v1/news?*',archived)
+    page.goto(BASE+'/home')
+    press('Saved')
+    page.get_by_text('Unavailable or no longer accessible').wait_for()
+    page.get_by_text('Archived article').wait_for()
+    assert page.evaluate('document.body.scrollWidth<=innerWidth')
+    page.unroute('**/rest/v1/group_memberships?*')
+    page.unroute('**/rest/v1/news?*')
+    print('Hide, restore, history, older bookmarks and restricted groups passed')
     for name, title in [('Start a room', 'Create a Collaborative Workspace'), ('Add project', 'Create New Project')]:
         page.goto(BASE + '/home')
         page.get_by_role('link', name=name, exact=True).click()

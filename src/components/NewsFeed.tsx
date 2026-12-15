@@ -1,3 +1,6 @@
+import ReadingActions from '@/components/ReadingActions';
+import ReadingList from '@/components/ReadingList';
+import {isLibrary,libraryModes} from '@/lib/reading';
 import {useReading} from '@/hooks/useReading';
 import {useAuth} from '@/hooks/useAuth';
 import React from 'react';
@@ -48,8 +51,8 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
     category
     // Articles are sorted by publication date (newest first) by the API
   });
-  const visible=articles.filter(a=>!prefs.muted.includes(a.author) &&
-    (mode==='Latest'||(mode==='Saved'?prefs.saved.includes('/news/'+a.id):prefs.sources.includes(a.author)||prefs.interests.includes(a.category))) &&
+  const visible=articles.filter(a=>!prefs.hidden.includes('/news/'+a.id)&&!prefs.muted.includes(a.author) &&
+    (mode==='Latest'||prefs.sources.includes(a.author)||prefs.interests.includes(a.category)) &&
     [a.title,a.author,...(a.tags??[])].join(' ').toLowerCase().includes(search.toLowerCase()));
   const refreshNews = useRefreshNews();
   React.useEffect(() => {
@@ -114,9 +117,10 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
         </div>}
 
       <div className="flex flex-wrap gap-2 items-start justify-between">
-        {user&&<div className="club-tabs">{['Latest','Following','Saved'].map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setMode(m)}>{m}</button>)}</div>}
-        <input className="bg-background rounded-full border px-4 py-2 text-sm w-full sm:w-72" aria-label="Filter loaded stories" placeholder="Filter by title, source or tag" value={search} onChange={e=>setSearch(e.target.value)}/>
+        {user&&<div className="club-tabs">{['Latest','Following',...libraryModes].map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setMode(m)}>{m}</button>)}</div>}
+        {!isLibrary(mode)&&<input className="bg-background rounded-full border px-4 py-2 text-sm w-full sm:w-72" aria-label="Filter loaded stories" placeholder="Filter by title, source or tag" value={search} onChange={e=>setSearch(e.target.value)}/>}
       </div>
+      {user&&isLibrary(mode)?<ReadingList key={user.id+mode} id={user.id} scope="news" mode={mode}/>:<>
       {!isLoading&&!isEmpty&&!visible.length&&<p>No matching stories in this selection.</p>}
       {/* Loading state */}
       {isLoading && <NewsFeedSkeleton count={limit > 6 ? 6 : limit} />}
@@ -192,7 +196,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
                   </div>}
 
                 {user&&<div className="club-actions" onClick={e=>e.stopPropagation()}>
-                  <button aria-pressed={prefs.saved.includes('/news/'+article.id)} onClick={()=>toggle('saved','/news/'+article.id)}>{prefs.saved.includes('/news/'+article.id)?'Saved':'Save'}</button>
+                  <ReadingActions id={user.id} url={'/news/'+article.id}/>
                   <button aria-pressed={prefs.sources.includes(article.author)} onClick={()=>toggle('sources',article.author)}>{prefs.sources.includes(article.author)?'Following':'Follow'} {article.author}</button>
                   <button onClick={()=>update({muted:[...prefs.muted,article.author],sources:prefs.sources.filter(s=>s!==article.author)})}>Mute source</button>
                 </div>}
@@ -207,6 +211,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
             </Card>)}
         </div>}
       {hasMore&&<Button variant="outline" onClick={()=>setExtra(n=>n+limit)}>Load more stories</Button>}
+      </>}
     </section>;
 };
 export default NewsFeed;

@@ -1,3 +1,5 @@
+import {useRecordView} from '@/hooks/useReading';
+import ReadingActions from '@/components/ReadingActions';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -28,6 +30,7 @@ export default function StoryDiscussion({
   const create = useCreatePost();
   const navigate = useNavigate();
   const article = '/news/' + encodeURIComponent(story);
+  useRecordView(user?.id,article);
   const prefix = '[Story ' + article + ']';
   const discussions = useQuery({
     queryKey: ['community-posts', 'news', story, user?.id, ids],
@@ -46,6 +49,7 @@ export default function StoryDiscussion({
   });
   return (
     <section className="club-box mt-6 space-y-4">
+      {user&&<div className="club-actions"><ReadingActions id={user.id} url={article}/></div>}
       <h2 className="text-xl font-semibold">Community discussions</h2>
       {groups.isLoading || discussions.isLoading ? (
         <div
