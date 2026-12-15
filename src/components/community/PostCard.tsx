@@ -126,6 +126,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onOpenPost, isMod }) => {
                   {post.flair.name}
                 </Badge>
               )}
+              {post.poll_choices && <Badge variant="secondary">Poll</Badge>}
               {post.is_pinned && (
                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-primary/50 text-primary">
                   <Pin className="h-2.5 w-2.5 mr-0.5" />

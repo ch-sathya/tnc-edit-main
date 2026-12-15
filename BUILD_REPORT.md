@@ -198,3 +198,9 @@ The public frontend keeps the moderation and GitHub flags off. The reading contr
 News supports topic filters and follows, publisher browsing, keyword muting in Settings → Appearance, and related articles. Category, topic and feed view survive an article round trip. Home uses the same topic and mute rules. Topic matches are inferred from the loaded headlines, summaries and tags. Counts cover the loaded selection. The 24-hour notice uses the newest article date and cannot establish importer health. Preferences stay in the current browser per account. Direct links and reading lists remain available.
 
 No database or importer changes are needed. Hosted moderation, GitHub App integration and production verification remain subject to the checks in BETA.md.
+
+## Build 29 — Community drafts and publishing
+
+The public composer supports multiple named-by-title drafts per account and group in the current tab, including existing single drafts. Publishing removes only the selected draft. A confirmation protects unsaved edits when switching. The editor shows word and character counts.
+
+The gated candidate adds member polls, aggregate results, vote changes, scheduled text posts and cancellation. Browser tests exercise these controls on a 375px viewport. The isolated PostgreSQL checks cover membership revocation, ballot privacy, locked polls, queue ownership and one-time publication. The public deployment leaves VITE_COMMUNITY_PUBLISHING disabled pending hosted checks in BETA.md.

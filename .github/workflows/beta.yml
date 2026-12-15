@@ -54,7 +54,7 @@ jobs:
           "$RUNNER_TEMP/qa/bin/python" scripts/check-routes.py
       - name: Exercise the GitHub workspace with synthetic installation data
         run: |
-          VITE_COMMUNITY_REVIEW=true VITE_GITHUB_WORKSPACE=true npm run build
+          VITE_COMMUNITY_REVIEW=true VITE_COMMUNITY_PUBLISHING=true VITE_GITHUB_WORKSPACE=true npm run build
           ./node_modules/.bin/vite preview --host 127.0.0.1 --port 3000 --strictPort &
           server=$!
           trap 'kill "$server"' EXIT

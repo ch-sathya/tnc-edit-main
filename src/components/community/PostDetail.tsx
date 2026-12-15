@@ -1,3 +1,4 @@
+import { Poll } from './Publishing';
 import {ReportButton} from './Moderation';
 import {postLink} from '@/lib/reading';
 import {useRecordView} from '@/hooks/useReading';
@@ -36,10 +37,11 @@ import { toast } from 'sonner';
 
 interface PostDetailProps {
   post: CommunityPost;
+  member?: boolean;
   onBack: () => void;
 }
 
-const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
+const PostDetail: React.FC<PostDetailProps> = ({ post, onBack, member }) => {
   const { user } = useAuth();
   const { data: comments, isLoading: commentsLoading } = usePostComments(post.id);
   const createComment = useCreateComment();
@@ -141,6 +143,8 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
 
               <h1 className="text-xl font-bold text-foreground mb-3">{post.title}</h1>
               
+              {import.meta.env.VITE_COMMUNITY_PUBLISHING === 'true' && post.poll_choices &&
+                <Poll post={post.id} choices={post.poll_choices} ends={post.poll_ends} member={member} />}
               {post.content && (
                 <div className="text-foreground whitespace-pre-wrap text-sm leading-relaxed">
                   {story?<><Link className="underline" to={story[1]}>Read the story</Link>{post.content.slice(story[0].length)}</>:post.content}

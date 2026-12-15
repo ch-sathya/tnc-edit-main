@@ -333,8 +333,17 @@ export type Database = {
         }
         Relationships: []
       }
+      scheduled_posts: {
+        Row: {id:string;group_id:string;user_id:string;title:string;content:string|null;flair_id:string|null;publish_at:string}
+        Insert: {group_id:string;title:string;content?:string;flair_id?:string;publish_at:string}
+        Update: never
+        Relationships: []
+      }
       community_posts: {
         Row: {
+          poll_choices: string[] | null
+          poll_ends: string | null
+          poll_days: number | null
           comment_count: number
           content: string | null
           created_at: string
@@ -351,6 +360,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          poll_choices?: string[]
+          poll_days?: number
           comment_count?: number
           content?: string | null
           created_at?: string
@@ -1483,6 +1494,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      poll_results: {
+        Args: {p_post:string}
+        Returns: {option_number:number; votes:number; mine:boolean; closed:boolean}[]
+      }
+      vote_poll: {
+        Args: {p_post:string;p_choice:number}
+        Returns: undefined
+      }
       review_join_request: {
         Args: {p_request:string;p_approve:boolean}
         Returns: undefined

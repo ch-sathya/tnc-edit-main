@@ -1,3 +1,4 @@
+import { ScheduledList } from '@/components/community/Publishing';
 import {RequestMembership} from '@/components/community/JoinRequests';
 import {ModerationQueue} from '@/components/community/Moderation';
 import {useReading} from '@/hooks/useReading';
@@ -208,7 +209,7 @@ const Community = () => {
                   {/* Main feed */}
                   <div className="flex-1 min-w-0 space-y-3">
                     {selectedPostId && !selectedPost ? <div role="status">{postsLoading?"Loading discussion…":"Discussion unavailable"} <Button onClick={()=>setSelectedPostId(null)}>All posts</Button></div> : selectedPostId && selectedPost ? (
-                      <PostDetail key={selectedPost.id+user?.id} post={selectedPost} onBack={() => setSelectedPostId(null)} />
+                      <PostDetail key={selectedPost.id+user?.id} post={selectedPost} member={selectedGroup.is_member} onBack={() => setSelectedPostId(null)} />
                     ) : (
                       <>
                         {/* Sort bar + create post */}
@@ -250,6 +251,7 @@ const Community = () => {
                           )}
                         </div>
 
+                        {import.meta.env.VITE_COMMUNITY_PUBLISHING === 'true' && selectedGroup.is_member && <ScheduledList group={selectedGroupId} />}
                         {/* Posts feed */}
                         {postsLoading ? (
                           <div className="text-center text-muted-foreground py-12">Loading posts...</div>

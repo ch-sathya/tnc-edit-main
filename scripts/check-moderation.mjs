@@ -25,7 +25,7 @@ try {
  create schema auth;
  create table auth.users(id uuid primary key);
  insert into auth.users values ('${owner}'),('${member}'),('${outsider}');
- create function auth.uid() returns uuid language sql stable as $$select current_setting('test.uid',true)::uuid$$;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
  grant usage on schema auth to authenticated,anon;
  create table community_groups(id uuid primary key,is_private boolean);
  create table group_memberships(group_id uuid,user_id uuid,role text default 'member',primary key(group_id,user_id));
@@ -114,10 +114,86 @@ try {
   await deny(
     `insert into post_comments(post_id,user_id,content) values ('${post}','${member}','late reply')`,
   );
-  await db.exec('reset role; set role anon');
+  await db.exec("reset role; set test.uid=''; set role anon");
   await deny(report);
   console.log(
     'Community reporting, membership, access, resolution, replay and locked comments passed',
+  );
+  await db.exec('reset role');
+  await db.exec(migration('20261215080000_community_publishing.sql'));
+  await actor(member);
+  const poll = crypto.randomUUID();
+  const insertPoll = (
+    choices,
+  ) => `insert into community_posts(id,group_id,user_id,title,poll_choices,poll_days)
+   values ('${poll}','${group}','${member}','Best tool?',array[${choices}],3)`;
+  await assert.rejects(db.query(insertPoll("'Git',' git '")), {
+    code: '22023',
+  });
+  await db.query(insertPoll("'Git','Other'"));
+  const vote = (n) => `select vote_poll('${poll}',${n})`;
+  const results = async () =>
+    (await db.query(`select * from poll_results('${poll}')`)).rows;
+  await deny(vote(3));
+  await db.query(vote(1));
+  await db.query(vote(2));
+  assert.deepEqual(
+    (await results()).map((r) => [Number(r.votes), r.mine]),
+    [
+      [0, false],
+      [1, true],
+    ],
+  );
+  await deny('select * from poll_ballots');
+  await deny(`update community_posts set title='Changed' where id='${poll}'`);
+  const schedule = `insert into scheduled_posts(group_id,title,publish_at) values ('${group}','Queued',now()+interval '1 hour')`;
+  await db.query(schedule);
+  await deny('select publish_due_posts()');
+  await db.exec(
+    `reset role; delete from group_memberships where user_id='${outsider}' and group_id='${group}'`,
+  );
+  await actor(outsider);
+  await deny(vote(1));
+  await deny(schedule);
+  assert.equal((await results()).length, 0);
+  await actor(owner);
+  assert.equal(
+    (await db.query('delete from scheduled_posts returning id')).rows.length,
+    0,
+  );
+  assert.equal((await results())[1].mine, false);
+  await db.query(
+    `update community_posts set is_locked=true where id='${poll}'`,
+  );
+  await deny(vote(1));
+  await db.exec("reset role; set test.uid=''; set role anon");
+  assert.equal((await results()).length, 0);
+  await deny(vote(2));
+  await db.exec('reset role');
+  const publish = async () =>
+    (await db.query('select publish_due_posts() as count')).rows[0].count;
+  assert.equal(await publish(), 0);
+  await db.exec(
+    "update scheduled_posts set publish_at=now()-interval '1 minute'",
+  );
+  assert.equal(await publish(), 1);
+  assert.equal(await publish(), 0);
+  await actor(member);
+  await db.query(schedule);
+  assert.equal(
+    (await db.query('delete from scheduled_posts returning id')).rows.length,
+    1,
+  );
+  await db.query(schedule);
+  await db.exec(
+    `reset role; delete from group_memberships where user_id='${member}' and group_id='${group}'`,
+  );
+  assert.equal(
+    (await db.query('select * from scheduled_posts')).rows.length,
+    0,
+  );
+  console.log(
+    'Poll privacy, vote changes, locks, scheduling, cancellation and revocation passed',
   );
 } finally {
   await db.close();

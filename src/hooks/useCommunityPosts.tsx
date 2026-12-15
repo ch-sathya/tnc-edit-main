@@ -5,6 +5,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 
 export interface CommunityPost {
+  poll_choices?: string[] | null;
+  poll_ends?: string | null;
   id: string;
   group_id: string;
   user_id: string;
@@ -220,7 +222,7 @@ export const useCreatePost = () => {
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async (params: { group_id: string; title: string; content?: string; flair_id?: string }) => {
+    mutationFn: async (params: { group_id: string; title: string; content?: string; flair_id?: string; poll_choices?: string[]; poll_days?: number }) => {
       if (!user) throw new Error('Not authenticated');
       const { data, error } = await supabase
         .from('community_posts')
