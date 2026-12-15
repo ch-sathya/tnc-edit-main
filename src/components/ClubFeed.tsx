@@ -120,7 +120,7 @@ export function ClubFeed({
   const failed = queries.filter((q) => q.isError);
   return (
     <section className="min-w-0" aria-label="Activity feed">
-      <div className="club-tabs">
+      <div className="club-tabs flex-wrap">
         {[
           ...(community
             ? ['Hot', 'New', 'Top', 'Rising']

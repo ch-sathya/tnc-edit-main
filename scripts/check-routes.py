@@ -596,11 +596,12 @@ def check_home(browser):
     page.wait_for_url(BASE+'/home')
     page.get_by_text('How do you keep shared types in sync?').wait_for()
     page.get_by_text('Meet the latest browser developer tools').wait_for()
-    for width in [1280,375]:
+    for width in [1280,375,320]:
         page.set_viewport_size(dict(width=width,height=840))
         page.get_by_role('heading', name='Welcome back, Test Member').wait_for()
 
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
+        expect(page.get_by_role('button', name='Hidden', exact=True)).to_be_in_viewport(ratio=0.99)
     page.get_by_role('button',name='Save',exact=True).first.click()
     page.get_by_role('button',name='Saved',exact=True).first.click()
     expect(page.get_by_role('article')).to_have_count(1)

@@ -188,3 +188,7 @@ The synthetic browser run covers an older story, revoked membership, hide and re
 Implemented post and comment reports, optional context, deduplication, submission limits, moderator review, thread locking, dismissal and resolved decisions. Private membership requests support withdrawal and moderator approval or decline. Restricted ordinary self-service joins to public groups. Added database checks for protected post fields and comment creation on locked threads.
 
 The migration was exercised only with synthetic PostgreSQL records. Browser fixtures check the report, approve, lock and resolved screens at 375 pixels. The candidate requires VITE_COMMUNITY_REVIEW=true and the new migration. Production and the public Build 26 site have not enabled these controls. See BETA.md for hosted checks.
+
+## Build 27 public frontend — Mobile reading controls and community directory
+
+The public frontend keeps the moderation and GitHub flags off. The reading controls wrap on narrow screens. Browser checks require the final control to be visible at 320, 375 and 1280 pixels. The signed-in directory uses an aggregate count with the group query plus one membership lookup, replacing two extra requests per group. Group detail uses the count value instead of the number of rows in the aggregate response. These changes require no migration.

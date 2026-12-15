@@ -27,7 +27,7 @@ export const fetchCommunityGroups = async (userId?: string): Promise<CommunityGr
   try {
     
     const { data: groups, error } = await supabase
-      .from('community_groups').select('*').order('created_at', { ascending: false });
+      .from('community_groups').select('*,group_memberships(count)').order('created_at', { ascending: false });
     if (error) throw new CommunityGroupErrorClass({
       message: 'Failed to fetch community groups', code: error.code, details: error,
     });
@@ -37,51 +37,19 @@ export const fetchCommunityGroups = async (userId?: string): Promise<CommunityGr
       return [];
     }
 
-    // Calculate membership information for each group if user is provided
-    const groupsWithMembership: CommunityGroup[] = [];
-    
-    for (const group of groups) {
-      let memberCount = 0;
-      let isMember = false;
-      
-      // Get member count - skip if database not available
-      try {
-        const result = await supabase
-          .from('group_memberships')
-          .select('*', { count: 'exact', head: true })
-          .eq('group_id', group.id);
-        
-        memberCount = result.count || 0;
-      } catch (membershipError) {
-        console.warn('Failed to get member count for group', group.id, membershipError);
-        memberCount = 0;
-      }
-      
-      // Check if current user is a member - use maybeSingle to avoid errors when not found
-      if (userId) {
-        try {
-          const result = await supabase
-            .from('group_memberships')
-            .select('id')
-            .match({ group_id: group.id, user_id: userId })
-            .maybeSingle();
-
-          isMember = !!result.data;
-        } catch (membershipError) {
-          console.warn('Failed to check membership for group', group.id, membershipError);
-          isMember = false;
-        }
-      }
-      
-      groupsWithMembership.push({
-        ...group,
-        member_count: memberCount,
-        is_member: isMember,
-        is_owner: userId ? group.created_by === userId : false
-      });
-    }
-
-    return groupsWithMembership;
+    // One membership lookup for the current account, independent of directory size.
+    const membership = userId ? await supabase.from('group_memberships')
+      .select('group_id').eq('user_id', userId) : null;
+    if (membership?.error) throw new CommunityGroupErrorClass({
+      message: 'Failed to check your memberships', code: membership.error.code,
+    });
+    const joined = new Set(membership?.data?.map(row => row.group_id));
+    return groups.map(({ group_memberships, ...group }) => ({
+      ...group,
+      member_count: userId ? group_memberships?.[0]?.count ?? group.member_count : group.member_count,
+      is_member: joined.has(group.id),
+      is_owner: !!userId && group.created_by === userId,
+    }));
   } catch (error) {
     console.error('Error in fetchCommunityGroups:', error);
     
@@ -135,7 +103,7 @@ export const fetchCommunityGroup = async (groupId: string, userId?: string): Pro
 
     return {
       ...group,
-      member_count: Array.isArray(group.group_memberships) ? group.group_memberships.length : 0,
+      member_count: userId ? group.group_memberships?.[0]?.count ?? group.member_count : group.member_count,
       is_member: isMember,
       is_owner: userId ? group.created_by === userId : false
     };

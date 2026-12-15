@@ -117,7 +117,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
         </div>}
 
       <div className="flex flex-wrap gap-2 items-start justify-between">
-        {user&&<div className="club-tabs">{['Latest','Following',...libraryModes].map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setMode(m)}>{m}</button>)}</div>}
+        {user&&<div className="club-tabs flex-wrap">{['Latest','Following',...libraryModes].map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setMode(m)}>{m}</button>)}</div>}
         {!isLibrary(mode)&&<input className="bg-background rounded-full border px-4 py-2 text-sm w-full sm:w-72" aria-label="Filter loaded stories" placeholder="Filter by title, source or tag" value={search} onChange={e=>setSearch(e.target.value)}/>}
       </div>
       {user&&isLibrary(mode)?<ReadingList key={user.id+mode} id={user.id} scope="news" mode={mode}/>:<>

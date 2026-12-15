@@ -35,6 +35,7 @@ describe('Community Groups Data Access Layer', () => {
         }
       ];
 
+      mockGroups.push({...mockGroups[0], id:'2',created_by:'user2'});
       const mockMemberships = [{ group_id: '1' }];
 
       // Mock the groups query
@@ -46,20 +47,19 @@ describe('Community Groups Data Access Layer', () => {
       // Mock the membership query
       mockSupabase.from.mockReturnValueOnce({
         select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ count: 1, error: null })
+        eq: vi.fn().mockResolvedValue({ data: mockMemberships, error: null })
       });
-      mockSupabase.from.mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(), match: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: mockMemberships[0], error: null })
-      });
+
 
       const result = await fetchCommunityGroups('user1');
 
-      expect(result).toHaveLength(1);
+      expect(result).toHaveLength(2);
+      expect(mockSupabase.from).toHaveBeenCalledTimes(2);
+      expect(result[1].is_member).toBe(false);
       expect(result[0]).toMatchObject({
         id: '1',
         name: 'Test Group',
-        member_count: 1,
+        member_count: 5,
         is_member: true,
         is_owner: true
       });
@@ -123,7 +123,7 @@ describe('Community Groups Data Access Layer', () => {
       expect(result).toMatchObject({
         id: '1',
         name: 'Test Group',
-        member_count: 1,
+        member_count: 5,
         is_member: true,
         is_owner: true
       });
