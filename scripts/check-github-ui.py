@@ -37,7 +37,7 @@ with fixtures['sync_playwright']() as pw:
     page.route('**/functions/v1/github-workspace', github)
     page.route_web_socket('**/*', lambda socket: None)
     errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('pageerror', lambda e: errors.append(e.stack or str(e)))
     page.goto(BASE + '/github')
     page.locator('input[type=email]').first.fill(fixtures['USER']['email'])
     page.locator('input[type=password]').first.fill('MockOnly123')
@@ -55,7 +55,10 @@ with fixtures['sync_playwright']() as pw:
     page.keyboard.insert_text('const value = 2;')
     page.get_by_text('src/demo.ts · Unsaved').wait_for()
     click('Review diff')
-    page.locator('.monaco-diff-editor').first.wait_for()
+    # Wait for the computed change before committing and disposing the diff editor.
+    diff = page.locator('.monaco-diff-editor').first
+    diff.locator('.char-insert, .line-insert').first.wait_for(state='attached')
+    fixtures['expect'](diff.locator('.modified .view-lines:not(.line-delete)')).to_contain_text('const value = 2;')
     page.get_by_label('Commit message').fill('Update demo')
     click('Commit and push')
     page.get_by_text('Pushed updated').wait_for()
