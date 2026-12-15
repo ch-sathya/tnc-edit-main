@@ -150,3 +150,9 @@ The collaboration route now uses the Monaco instance already loaded by the local
 The mobile toolbar has two rows with named actions. Explorer and chat use the available width without unmounting the editor. File controls are keyboard accessible, the minimap is disabled on narrow screens and the viewport follows mobile browser height. Chromium fixtures check toolbar visibility at 320, 375 and 430 pixels, mobile file switching and chat, return to desktop and conflict recovery.
 
 Added an HTML policy restricting base URLs and embedded objects, an explicit referrer policy and a static header file for supporting hosts. Frame restrictions and MIME sniffing protection require real HTTP response headers. Verify the target separately before production sign-off. No Supabase changes.
+
+## Build 23 — Public beta delivery and availability
+
+The review Site now serves the Build 22 frontend through a Worker generated from the Vite output. Local checks compared all 179 files and tested SPA fallback, missing assets, cache validation and request methods. The public origin passed the six-route release check including security headers and SHA-256 comparisons for JavaScript, CSS and the social image. No backend or database changes.
+
+The public availability workflow checks anonymous access on beta pushes. Hourly runs require the workflow on the default branch. Its live mode discovers the deployed entry files and checks their availability without local build artifacts. Keep using the default hash comparison for release sign-off. Alert delivery, hosted account flows and staging recovery remain open.

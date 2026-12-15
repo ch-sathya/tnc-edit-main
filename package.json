@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:review": "node scripts/build-review-worker.mjs && node scripts/check-review-worker.mjs",
     "check:deployment": "node scripts/check-deployment.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",

@@ -1,0 +1,21 @@
+name: Public beta availability
+on:
+  push:
+    branches: [production-beta]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-deployment.mjs https://the-night-club-review.centeredkestrel128.chatgpt.site --live

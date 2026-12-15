@@ -80,7 +80,7 @@ https://the-night-club-review.centeredkestrel128.chatgpt.site
 
 This is a public review frontend using the repository's existing publishable Supabase settings. It has no separate staging database. Use non-sensitive examples. The host does not require ChatGPT sign-in. Private application routes still use the normal Night Club session.
 
-For updates, build the approved production-beta revision with VITE_SITE_URL set to the review origin. Publish the resulting dist directory as a new version of the same Site. The GitHub checks do not publish it automatically. Verify signed-out access to the root and deep links and compare the served entry bundle, CSS and social image with that build. Recheck allowed email redirect destinations before verifying sign-up or recovery with real accounts.
+For updates, build the approved production-beta revision with VITE_SITE_URL set to the review origin. Run `npm run build:review` after `npm run build`. Publish `dist-worker/server/index.js` as `dist/server/index.js` with the existing Site identity and Worker manifest. Keep the original dist for `npm run check:deployment -- https://the-night-club-review.centeredkestrel128.chatgpt.site`. The GitHub checks do not publish it automatically. Verify signed-out access to the root and deep links and compare the served entry bundle, CSS and social image with that build. Recheck allowed email redirect destinations before verifying sign-up or recovery with real accounts.
 
 ## Concurrent PostgreSQL and restore rehearsal
 
