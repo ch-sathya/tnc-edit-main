@@ -218,7 +218,7 @@ const CommunityGroupList: React.FC<CommunityGroupListProps> = ({
       </div>
 
       {!isEmpty && (
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_180px]">
+        <div className="grid gap-3 sm:max-lg:grid-cols-[minmax(0,1fr)_180px_180px]">
           <Input
             value={search}
             onChange={event => setSearch(event.target.value)}
@@ -262,7 +262,7 @@ const CommunityGroupList: React.FC<CommunityGroupListProps> = ({
             <p className="font-medium">No communities match those filters</p>
             <p className="text-sm text-muted-foreground mt-1">Try another search or show all communities.</p>
           </CardContent></Card>
-        ) : <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" aria-label="Community groups list">
+        ) : <div className="grid gap-4 grid-cols-1 sm:max-lg:grid-cols-2" aria-label="Community groups list">
           {visibleGroups.map(group => <GroupCard key={group.id} group={group} isLoading={loadingStates[group.id] || false} onJoin={() => handleJoinGroup(group.id)} onLeave={() => handleLeaveGroup(group.id, group.name, group.is_owner || false, group.member_count || 0)} onDelete={() => handleDeleteGroup(group.id, group.name)} onSelect={() => onGroupSelect?.(group.id)} onMembers={() => setModals(prev => ({
         ...prev,
         membersModal: {

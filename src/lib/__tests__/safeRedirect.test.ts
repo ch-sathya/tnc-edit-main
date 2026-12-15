@@ -9,13 +9,13 @@ describe('safeRedirectPath', () => {
   });
 
   it('falls back for external destinations and auth loops', () => {
-    expect(safeRedirectPath('https://outside.example')).toBe('/portfolio');
-    expect(safeRedirectPath('//outside.example')).toBe('/portfolio');
-    expect(safeRedirectPath('/auth')).toBe('/portfolio');
-    expect(safeRedirectPath('/setup-username?redirect=/auth')).toBe('/portfolio');
+    expect(safeRedirectPath('https://outside.example')).toBe('/home');
+    expect(safeRedirectPath('//outside.example')).toBe('/home');
+    expect(safeRedirectPath('/auth')).toBe('/home');
+    expect(safeRedirectPath('/setup-username?redirect=/auth')).toBe('/home');
   });
 });
 it.each(['/Auth/', '/SETUP-USERNAME/', '/%61uth', '/auth///?redirect=/settings'])(
   'prevents a redirect loop through %s',
-  path => expect(safeRedirectPath(path)).toBe('/portfolio'),
+  path => expect(safeRedirectPath(path)).toBe('/home'),
 );

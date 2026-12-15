@@ -1,3 +1,4 @@
+import {ClubFeed} from '@/components/ClubFeed';
 import React, { useState } from 'react';
 import Navigation from '@/components/Navigation';
 import { Button } from '@/components/ui/button';
@@ -28,30 +29,31 @@ const Community = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() => searchParams.get('group'));
+  const selectedGroupId = searchParams.get('group');
   const [activeView, setActiveView] = useState<'posts' | 'chat'>('posts');
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const selectedPostId = searchParams.get('post');
+  const setSelectedPostId = (post: string | null) => {
+    if (selectedGroupId) setSearchParams(post ? {group: selectedGroupId, post} : {group: selectedGroupId});
+  };
   const [sortBy, setSortBy] = useState<'hot' | 'new' | 'top'>('hot');
   const [showMembersModal, setShowMembersModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
   const { data: selectedGroup, isLoading: groupLoading, error: groupError } = useCommunityGroup(selectedGroupId || '');
-  const { data: posts, isLoading: postsLoading } = useCommunityPosts(selectedGroupId || '', sortBy);
+  const { data: posts, isLoading: postsLoading } = useCommunityPosts(selectedGroupId || '', sortBy, selectedPostId);
   const joinMutation = useJoinCommunityGroup();
   const leaveMutation = useLeaveCommunityGroup();
 
   const handleGroupSelect = (groupId: string) => {
-    setSelectedGroupId(groupId);
+
     setSearchParams({ group: groupId });
-    setSelectedPostId(null);
     setActiveView('posts');
   };
 
   const handleBackToGroups = () => {
-    setSelectedGroupId(null);
+
     setSearchParams({}, { replace: true });
-    setSelectedPostId(null);
   };
 
   const selectedPost = posts?.find(p => p.id === selectedPostId);
@@ -102,7 +104,7 @@ const Community = () => {
       <>
         <Navigation />
         <CommunityErrorBoundary feature="groups">
-          <div className="min-h-screen bg-transparent">
+          <div className="min-h-screen mb-24 bg-transparent">
             {/* Group header banner */}
             <div className="border-b bg-card">
               <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4">
@@ -197,7 +199,7 @@ const Community = () => {
                 <div className="flex gap-6">
                   {/* Main feed */}
                   <div className="flex-1 min-w-0 space-y-3">
-                    {selectedPostId && selectedPost ? (
+                    {selectedPostId && !selectedPost ? <div role="status">{postsLoading?"Loading discussion…":"Discussion unavailable"} <Button onClick={()=>setSelectedPostId(null)}>All posts</Button></div> : selectedPostId && selectedPost ? (
                       <PostDetail post={selectedPost} onBack={() => setSelectedPostId(null)} />
                     ) : (
                       <>
@@ -330,7 +332,7 @@ const Community = () => {
     <>
       <Navigation />
       <CommunityErrorBoundary feature="groups">
-        <main className="min-h-screen bg-transparent p-3 sm:p-6">
+        <main className="min-h-screen mb-24 bg-transparent p-3 sm:p-6">
           <div className="max-w-7xl mx-auto">
             <header className="mb-6">
               <button type="button" className="mb-3 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" onClick={() => navigate('/')}>
@@ -342,7 +344,11 @@ const Community = () => {
               </p>
             </header>
 
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+              <ClubFeed id={user?.id??''} community/>
+              <aside className="min-w-0">
             <CommunityGroupList onCreateGroup={() => setShowCreateModal(true)} onGroupSelect={handleGroupSelect} />
+            </aside></div>
             <CreateGroupModal open={showCreateModal} onOpenChange={setShowCreateModal} />
           </div>
         </main>

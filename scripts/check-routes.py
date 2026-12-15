@@ -144,10 +144,10 @@ def inspect(page):
         assert page.goto(BASE + path).status == 200
         page.wait_for_function('''() => {
           const text = document.body.innerText.trim();
-          return text.length > 18 && !/^(Checking your session|Loading editor)/.test(text)
+          return text.length > 18 && !/^(Checking your session|Loading editor|The Night Club · Loading)/.test(text)
         }''')
         if template == '/dashboard':
-            page.wait_for_url(BASE + '/portfolio')
+            page.wait_for_url(BASE + '/home')
         if template == '/vibe-code':
             page.wait_for_url(BASE + '/collaborate')
         expected = {
@@ -385,6 +385,13 @@ def workspaces(page):
             expect(button).to_be_in_viewport(ratio=0.99)
             assert button.bounding_box()['height'] >= 40, control
     page.set_viewport_size({'width': 375, 'height': 810})
+    page.keyboard.press('Control+Shift+P')
+    page.get_by_label('Commands', exact=True).fill('Search workspace')
+    page.keyboard.press('Enter')
+    page.get_by_role('dialog').get_by_label('Search', exact=True).fill('console.log')
+    page.get_by_role('dialog').get_by_text('/sample.js:1', exact=True).wait_for()
+    page.keyboard.press('Enter')
+    page.get_by_role('dialog').wait_for(state='hidden')
     files_button.click()
     expect(page.get_by_text('Explorer', exact=True)).to_be_visible()
     page.get_by_text('sample.js', exact=True).first.click()
@@ -548,6 +555,30 @@ def community(page):
     print('Group search and rejected message retry passed', flush=True)
 
 
+
+def check_home(browser):
+    page=browser.new_page(reduced_motion='reduce')
+    page.set_default_timeout(15000)
+    page.route('**/*',home_fixture)
+    page.route_web_socket('**/*',lambda socket: None)
+    page.goto(BASE+'/auth')
+    page.locator('input[type=email]').first.fill(USER['email'])
+    page.locator('input[type=password]').first.fill('MockOnly123')
+    page.locator('button[type=submit]').first.click()
+    page.wait_for_url(BASE+'/home')
+    page.get_by_text('How do you keep shared types in sync?').wait_for()
+    page.get_by_text('Meet the latest browser developer tools').wait_for()
+    for width in [1280,375]:
+        page.set_viewport_size(dict(width=width,height=840))
+        page.wait_for_timeout(400)
+
+        assert page.evaluate('document.body.scrollWidth<=innerWidth')
+    page.get_by_role('button',name='Save',exact=True).first.click()
+    page.get_by_role('button',name='Saved',exact=True).first.click()
+    expect(page.get_by_role('article')).to_have_count(1)
+    print('Populated home, ordinary login and bookmarks passed')
+    page.close()
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
     page = browser.new_page(reduced_motion='reduce')
@@ -560,6 +591,14 @@ with sync_playwright() as pw:
     account_emails(page)
     login(page)
 
+    for path in ['/auth', '/', '/dashboard']:
+        page.goto(BASE + path)
+        page.wait_for_url(BASE + '/home')
+        page.get_by_role('heading', name='Welcome back, Test Member').wait_for()
+    for width in [320, 375, 1280]:
+        page.set_viewport_size({'width': width, 'height': 850})
+        assert page.evaluate('document.body.scrollWidth <= innerWidth'), width
+    print('Home redirects and responsive layout passed', flush=True)
     inbox(page)
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.unroute('**/rest/v1/notifications?*')
@@ -568,4 +607,5 @@ with sync_playwright() as pw:
     release_flows(page)
     inspect(page)
     assert not errors, errors
+    check_home(browser)
     browser.close()

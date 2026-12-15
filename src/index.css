@@ -441,3 +441,23 @@ All colors MUST be HSL.
     scroll-behavior: auto !important;
   }
 }
+
+@layer components {
+  .club-main { @apply max-w-6xl mx-auto px-4 sm:px-8 pt-7 pb-24 min-h-screen; overflow-wrap:anywhere; }
+  .club-hero { @apply flex items-center justify-between gap-4 flex-wrap mb-7; }
+  .club-hero h1 { @apply text-3xl sm:text-4xl font-semibold tracking-tight mt-1; }
+  .club-label { @apply text-xs font-mono text-muted-foreground uppercase tracking-widest; }
+  .club-primary { @apply bg-foreground text-background inline-flex items-center gap-2 rounded-full text-sm font-medium px-5 py-3 hover:opacity-80 transition-opacity; }
+  .club-grid { @apply grid gap-6 items-start; }
+  @media(min-width: 960px) { .club-grid {grid-template-columns:minmax(0,1fr) 19rem;} }
+  .club-box { @apply p-5 rounded-2xl border bg-card transition-colors; }
+  a.club-box:hover { @apply bg-muted; }
+  .club-row { @apply flex justify-between gap-2 items-center py-3 text-sm hover:underline border-t; }
+  .club-tabs { @apply flex gap-1 overflow-auto pb-3 text-sm; }
+  .club-tabs button,.club-actions button,.club-actions a { @apply inline-flex shrink-0 items-center gap-1.5 py-2 px-3 rounded-full hover:bg-muted transition-colors; }
+  .club-tabs button[aria-pressed=true] { @apply bg-foreground text-background; }
+  .club-actions { @apply flex items-center flex-wrap gap-1 mt-2 text-xs text-muted-foreground; }
+  .club-actions button[aria-pressed=true] { @apply text-foreground bg-secondary; }
+  .club-story { @apply border-t px-2 py-5 transition-colors hover:bg-muted/40; overflow-wrap:anywhere; }
+  .club-skeleton { @apply h-28 rounded-2xl bg-muted motion-safe:animate-pulse; }
+}

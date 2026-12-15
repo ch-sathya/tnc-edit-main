@@ -1,3 +1,4 @@
+import {engagement} from '@/lib/feed';
 import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -85,18 +86,19 @@ const useLiveInvalidate = (key: string, table: string, filter: string | null, in
 };
 
 // Fetch posts for a group
-export const useCommunityPosts = (groupId: string, sortBy: 'hot' | 'new' | 'top' = 'hot') => {
+export const useCommunityPosts = (groupId: string, sortBy: 'hot' | 'new' | 'top' = 'hot', postId?: string | null) => {
   const { user } = useAuth();
   useLiveInvalidate('posts', 'community_posts', groupId ? `group_id=eq.${groupId}` : null, [['community-posts', groupId]]);
   
   return useQuery({
-    queryKey: ['community-posts', groupId, sortBy],
+    queryKey: ['community-posts', groupId, sortBy, postId, user?.id],
     queryFn: async () => {
       let query = supabase
         .from('community_posts')
         .select('*')
         .eq('group_id', groupId);
 
+      if (postId) query = query.eq('id', postId);
       if (sortBy === 'new') {
         query = query.order('created_at', { ascending: false });
       } else if (sortBy === 'top') {
@@ -111,6 +113,8 @@ export const useCommunityPosts = (groupId: string, sortBy: 'hot' | 'new' | 'top'
       if (error) throw error;
       if (!posts || posts.length === 0) return [];
 
+      const now = Date.now();
+      posts.sort((a,b) => (sortBy === 'hot' ? Number(b.is_pinned)-Number(a.is_pinned) : 0) || engagement(b,sortBy,now)-engagement(a,sortBy,now));
       // Fetch authors
       const userIds = [...new Set(posts.map(p => p.user_id))];
       const { data: profiles } = await supabase
@@ -158,7 +162,7 @@ export const usePostComments = (postId: string) => {
   useLiveInvalidate('comments', 'post_comments', postId ? `post_id=eq.${postId}` : null, [['post-comments', postId]]);
 
   return useQuery({
-    queryKey: ['post-comments', postId],
+    queryKey: ['post-comments', postId, user?.id],
     queryFn: async () => {
       const { data: comments, error } = await supabase
         .from('post_comments')

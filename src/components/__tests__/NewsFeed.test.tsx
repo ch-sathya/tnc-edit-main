@@ -9,6 +9,7 @@ import type { NewsArticle } from '@/types/community';
 
 // Mock the hooks
 vi.mock('@/hooks/useNews');
+vi.mock("@/hooks/useAuth", () => ({useAuth:()=>({ user:null })}));
 
 const mockArticles: NewsArticle[] = [
   {

@@ -17,10 +17,11 @@ const Navigation: React.FC = () => {
   const navItems = getNavItems(!!user);
 
   return (
+    <>
     <motion.nav
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.5, ease: [0.25, 0.4, 0, 1] }}
+      transition={{ duration: 0.18, ease: [0.25, 0.4, 0, 1] }}
       className="sticky top-0 z-50 border-b border-border/30 bg-background/80 backdrop-blur-xl"
     >
       <div className="flex items-center justify-between h-16 w-full">
@@ -72,6 +73,15 @@ const Navigation: React.FC = () => {
         </div>
       </div>
     </motion.nav>
+    {user && ['/home','/news','/community','/projects','/collaborate'].includes(location.pathname)&&<>
+
+      <nav aria-label="Mobile shortcuts" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bg-background/95 border-t backdrop-blur-lg lg:hidden pb-[env(safe-area-inset-bottom)]">
+        {navItems.slice(0,5).map(({path,icon:Icon,label})=><button key={path} aria-current={location.pathname===path?'page':undefined} onClick={()=>navigate(path)} className="flex flex-col items-center gap-1 py-3 text-[10px] text-muted-foreground aria-[current=page]:text-foreground">
+          <Icon size={18}/>{label==='Collaborate'?'Rooms':label}
+        </button>)}
+      </nav>
+    </>}
+    </>
   );
 };
 

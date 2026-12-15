@@ -1,3 +1,4 @@
+import ReadingSettings from '@/components/ReadingSettings';
 import { useBadgePreferences } from '@/hooks/useBadgePreferences';
 import { useRouteTab } from '@/hooks/useRouteTab';
 import { acceptsPassword, passwordHint } from '@/lib/passwordPolicy';
@@ -298,6 +299,7 @@ const Settings = () => {
 
             {/* Appearance Settings */}
             <TabsContent value="appearance" className="space-y-6">
+              {user && <ReadingSettings id={user.id}/> }
               <Card>
                 <CardHeader>
                   <CardTitle>Theme</CardTitle>

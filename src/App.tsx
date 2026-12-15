@@ -4,15 +4,15 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createBrowserRouter, RouterProvider, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Routes, Route, useLocation, useNavigationType, Navigate } from "react-router-dom";
 import { useEffect, Suspense, lazy } from "react";
-import { Loader2 } from "lucide-react";
+
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import { TopLoadingBar } from "@/components/TopLoadingBar";
 import { NoiseOverlay, SmoothCursor } from "@/components/animations/FluidBackground";
 import { AmbientBackground } from "@/components/animations/AmbientBackground";
 import Index from "./pages/Index";
-import Home from "./pages/Home";
+const MemberHome = lazy(() => import("./pages/MemberHome"));
 const Portfolio = lazy(() => import("./pages/Portfolio"));
 const Projects = lazy(() => import("./pages/Projects"));
 const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
@@ -42,38 +42,33 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 
 const queryClient = new QueryClient();
 
-const PageLoader = () => (
-  <div className="min-h-screen bg-background flex items-center justify-center">
-    <motion.div
-      className="flex items-center gap-3 text-muted-foreground"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-    >
-      <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-      <span className="text-sm">The Night Club</span>
-    </motion.div>
-  </div>
-);
+const PageLoader = () => {
+  const path = useLocation().pathname.split('/')[1];
+  const area:Record<string,string> = {home:'your workspace',news:'stories',community:'discussions',settings:'preferences',collaborate:'collaboration',editor:'editor',portfolio:'profile'};
+  return <main className="club-main" role="status">
+    <p className="club-label mb-6">The Night Club · Loading {area[path] || 'page'}…</p>
+    <div className="club-grid"><div className="space-y-4"><div className="club-skeleton"/><div className="club-skeleton"/></div><div className="club-skeleton"/></div>
+  </main>;
+};
 
 const AnimatedRoutes = () => {
   const location = useLocation();
   const reduced = useReducedMotion();
 
-  // Reset scroll on route change for clean transitions
+  const navigation = useNavigationType();
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [location.pathname]);
+    if(navigation !== "POP") window.scrollTo({ top: 0, behavior: "auto" });
+  }, [location.pathname,navigation]);
 
   return (
     <>
       {!reduced && <TopLoadingBar />}
       <motion.div
         key={location.pathname}
-        initial={reduced ? false : { opacity: 0, y: 12, filter: 'blur(6px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-        transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+        initial={reduced ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
         className="min-h-screen"
       >
         <Suspense fallback={<PageLoader />}>
@@ -88,8 +83,8 @@ const AnimatedRoutes = () => {
               <Route path="/notifications" element={<Notifications />} />
             </Route>
             <Route path="/" element={<Index />} />
-            <Route path="/home" element={<Home />} />
-            <Route path="/dashboard" element={<Navigate to="/portfolio" replace />} />
+            <Route path="/home" element={<MemberHome />} />
+            <Route path="/dashboard" element={<Navigate to="/home" replace />} />
             <Route path="/in/:username" element={<UserProfile />} />
             <Route path="/@:username" element={<UserProfile />} />
             <Route path="/projects" element={<Projects />} />

@@ -1,3 +1,5 @@
+import {useReading} from '@/hooks/useReading';
+import {useAuth} from '@/hooks/useAuth';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useNewsStatus, useRefreshNews } from '@/hooks/useNews';
@@ -30,17 +32,25 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
   onArticleClick
 }) => {
   const navigate = useNavigate();
+  const {user} = useAuth();
+  const {prefs,toggle,update}=useReading(user?.id);
+  const [mode,setMode]=React.useState('Latest');
+  const [search,setSearch]=React.useState('');
+  const [extra,setExtra]=React.useState(0);
   const {
-    articles,
+    hasMore,articles,
     isLoading,
     error,
     isEmpty,
     refetch
   } = useNewsStatus({
-    limit,
+    limit:limit+extra,
     category
     // Articles are sorted by publication date (newest first) by the API
   });
+  const visible=articles.filter(a=>!prefs.muted.includes(a.author) &&
+    (mode==='Latest'||(mode==='Saved'?prefs.saved.includes('/news/'+a.id):prefs.sources.includes(a.author)||prefs.interests.includes(a.category))) &&
+    [a.title,a.author,...(a.tags??[])].join(' ').toLowerCase().includes(search.toLowerCase()));
   const refreshNews = useRefreshNews();
   React.useEffect(() => {
     const channel = supabase
@@ -103,6 +113,11 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
           </Button>
         </div>}
 
+      <div className="flex flex-wrap gap-2 items-start justify-between">
+        {user&&<div className="club-tabs">{['Latest','Following','Saved'].map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setMode(m)}>{m}</button>)}</div>}
+        <input className="bg-background rounded-full border px-4 py-2 text-sm w-full sm:w-72" aria-label="Filter loaded stories" placeholder="Filter by title, source or tag" value={search} onChange={e=>setSearch(e.target.value)}/>
+      </div>
+      {!isLoading&&!isEmpty&&!visible.length&&<p>No matching stories in this selection.</p>}
       {/* Loading state */}
       {isLoading && <NewsFeedSkeleton count={limit > 6 ? 6 : limit} />}
 
@@ -121,9 +136,9 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
         </div>}
 
       {/* Articles grid - responsive layout */}
-      {!isLoading && !isEmpty && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" role="feed" aria-label="News articles">
-          {articles.map(article => <Card key={article.id} className="h-full hover:shadow-lg transition-all duration-200 cursor-pointer group focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2" onClick={() => handleArticleClick(article)} role="article" aria-labelledby={`article-title-${article.id}`} aria-describedby={`article-summary-${article.id}`} tabIndex={0} onKeyDown={e => {
-        if (e.key === 'Enter' || e.key === ' ') {
+      {!isLoading && !isEmpty && <div className="divide-y" role="feed" aria-label="News articles">
+          {visible.map(article => <Card key={article.id} className="rounded-none border-0 shadow-none bg-transparent hover:bg-muted/40 transition-all duration-200 cursor-pointer group focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2" onClick={() => handleArticleClick(article)} role="article" aria-labelledby={`article-title-${article.id}`} aria-describedby={`article-summary-${article.id}`} tabIndex={0} onKeyDown={e => {
+        if (e.target===e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           handleArticleClick(article);
         }
@@ -148,7 +163,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
                 </CardTitle>
                 
                 {/* Article summary */}
-                <CardDescription id={`article-summary-${article.id}`} className="line-clamp-3 text-sm">
+                <CardDescription hidden={prefs.compact} id={`article-summary-${article.id}`} className="line-clamp-3 text-sm">
                   {article.summary}
                 </CardDescription>
               </CardHeader>
@@ -176,8 +191,12 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
                       </Badge>}
                   </div>}
 
-                {/* Read article button */}
-                <Button variant="outline" size="sm" className="w-full min-h-[44px] group-hover:bg-primary group-hover:text-primary-foreground transition-colors" onClick={e => {
+                {user&&<div className="club-actions" onClick={e=>e.stopPropagation()}>
+                  <button aria-pressed={prefs.saved.includes('/news/'+article.id)} onClick={()=>toggle('saved','/news/'+article.id)}>{prefs.saved.includes('/news/'+article.id)?'Saved':'Save'}</button>
+                  <button aria-pressed={prefs.sources.includes(article.author)} onClick={()=>toggle('sources',article.author)}>{prefs.sources.includes(article.author)?'Following':'Follow'} {article.author}</button>
+                  <button onClick={()=>update({muted:[...prefs.muted,article.author],sources:prefs.sources.filter(s=>s!==article.author)})}>Mute source</button>
+                </div>}
+                <Button variant="outline" size="sm" className="mt-2 min-h-[40px] group-hover:bg-primary group-hover:text-primary-foreground transition-colors" onClick={e => {
             e.stopPropagation();
             handleArticleClick(article);
           }} aria-label={`Read full article: ${article.title}`}>
@@ -187,6 +206,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({
               </CardContent>
             </Card>)}
         </div>}
+      {hasMore&&<Button variant="outline" onClick={()=>setExtra(n=>n+limit)}>Load more stories</Button>}
     </section>;
 };
 export default NewsFeed;

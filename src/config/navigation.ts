@@ -19,4 +19,5 @@ export const primaryNavItems: NavItem[] = [
 ];
 
 export const getNavItems = (isSignedIn: boolean) =>
-  primaryNavItems.filter((item) => !item.authOnly || isSignedIn);
+  primaryNavItems.filter((item) => !item.authOnly || isSignedIn)
+    .map(item => isSignedIn && item.path === '/' ? { ...item, path: '/home' } : item);

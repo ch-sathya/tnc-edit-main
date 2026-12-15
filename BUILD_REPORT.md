@@ -156,3 +156,11 @@ Added an HTML policy restricting base URLs and embedded objects, an explicit ref
 The review Site now serves the Build 22 frontend through a Worker generated from the Vite output. Local checks compared all 179 files and tested SPA fallback, missing assets, cache validation and request methods. The public origin passed the six-route release check including security headers and SHA-256 comparisons for JavaScript, CSS and the social image. No backend or database changes.
 
 The public availability workflow checks anonymous access on beta pushes. Hourly runs require the workflow on the default branch. Its live mode discovers the deployed entry files and checks their availability without local build artifacts. Keep using the default hash comparison for release sign-off. Alert delivery, hosted account flows and staging recovery remain open.
+
+## Build 24 — Personalized Home and first redesign release
+
+Ordinary sign-in, signed-in root visits and the dashboard alias now open /home. Protected return links keep their validated path, query and fragment. The public landing page stays at /. Home combines recently opened workspaces, projects, joined groups, stories and public discussions. The community feed includes net-vote and time-decayed ordering, voting and direct post links. News adds a compact list, title/source/tag filters, follows, muting and bookmarks. Appearance preferences and recent workspace IDs are account-specific in local storage on the current device.
+
+Also includes mobile shortcuts, contextual route loading, shorter transitions and room search. Ctrl/Cmd+Shift+P opens commands and Ctrl/Cmd+Shift+F searches loaded room files. Quick Open exposes both modes on mobile. Browser fixtures exercise the normal login, invitation return routing, populated Home, saved filter and room search.
+
+This release is partial across the redesign milestones. Ranking runs over recent results in the browser. Saved filters apply to loaded items. No hosted database schema changes. Hosted identity, private repository access, full moderation, news threads, cross-device settings and production sign-off remain open.

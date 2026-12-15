@@ -1,3 +1,5 @@
+import WorkspaceSearch, {type SearchMode} from '@/components/collaboration/WorkspaceSearch';
+import { rememberWorkspace } from '@/hooks/useReading';
 import { bindMonacoRuntime } from '@/lib/monacoRuntime';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useEditGuard } from '@/hooks/useEditGuard';
@@ -159,8 +161,16 @@ const CollaborationRoom = () => {
   const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
   const [stdinInput, setStdinInput] = useState('');
   const [showStdinPanel, setShowStdinPanel] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showSearch, setShowSearch] = useState(false);
+  const [searchMode,setSearchMode]=useState<SearchMode|null>(null);
+  const jump=useRef<{id:string;line:number;column:number}|null>(null);
+  const reveal=useCallback((editor:Monaco.editor.IStandaloneCodeEditor,id:string)=>{
+    const target=jump.current;
+    if(target?.id!==id)return;
+    jump.current=null;
+    editor.setPosition({lineNumber:target.line,column:target.column});
+    editor.revealLineInCenter(target.line);
+    editor.focus();
+  },[]);
   const [isSaving, setIsSaving] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const showSidebar = mobile ? mobileSidebar && !showChat : desktopSidebar;
@@ -397,6 +407,7 @@ const CollaborationRoom = () => {
         }
         access.current = new AbortController();
         setRoom(roomData);
+        if (memberId) rememberWorkspace(memberId, '/collaborate/' + roomData.id);
         setIsParticipant(true);
       } catch {
         if (active) setRoomFailure('Could not open this room. Check your access and try again.');
@@ -577,6 +588,10 @@ const CollaborationRoom = () => {
     }
   }, [hasUnsyncedChanges, syncStatus, toast, saveSnapshot]);
 
+  useEffect(()=>{
+    if(editorInstance && editorInstance.fileId===activeFile?.id && !searchMode) reveal(editorInstance.editor,editorInstance.fileId);
+  },[editorInstance,activeFile?.id,searchMode,reveal]);
+
   const handleFileSelect = useCallback(async (file: RoomFile) => {
     if (file.isFolder) {
       setFiles(prev => prev.map(f => f.id === file.id ? { ...f, isOpen: !f.isOpen } : f));
@@ -727,14 +742,16 @@ const CollaborationRoom = () => {
     const handler = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === 's') { e.preventDefault(); handleSaveFile(); }
-      if (mod && e.key === 'p') { e.preventDefault(); setShowSearch(true); }
+      if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); setSearchMode(e.shiftKey?'Commands':'Files'); }
+      if (mod && e.shiftKey && e.key.toLowerCase()==='f'){e.preventDefault();setSearchMode('Search');}
+      if (mod && e.key==='Enter'&&!isRunning&&!searchMode&&editorRef.current?.hasTextFocus()){e.preventDefault();void handleRunCode();}
       if (mod && e.key === 'n') { e.preventDefault(); setShowNewFileDialog(true); }
       if (mod && e.key === '`') { e.preventDefault(); setShowTerminal(p => !p); }
       if (mod && e.key === 'b') { e.preventDefault(); toggleSidebar(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleSaveFile, toggleSidebar]);
+  }, [handleSaveFile, toggleSidebar,handleRunCode,isRunning,searchMode]);
 
   // ─── Derived state ─────────────────────────────────
   const isOwner = room?.created_by === user?.id;
@@ -870,7 +887,7 @@ const CollaborationRoom = () => {
             </TooltipTrigger><TooltipContent className="bg-[#252526] border-[#555]">Chat</TooltipContent></Tooltip>
 
             <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label="Quick open" onClick={() => setShowSearch(true)}
+              <Button variant="ghost" size="sm" aria-label="Quick open" onClick={() => setSearchMode('Files')}
                 className="text-gray-300 hover:text-white hover:bg-[#464647] h-8 w-8 p-0">
                 <Search className="h-4 w-4" />
               </Button>
@@ -1282,26 +1299,20 @@ const CollaborationRoom = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Quick Open */}
-      <Dialog open={showSearch} onOpenChange={setShowSearch}>
-        <DialogContent className="bg-[#252526] border-[#555] max-w-md">
-          <DialogHeader><DialogTitle className="text-white">Quick Open</DialogTitle></DialogHeader>
-          <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search files..." className="bg-[#3c3c3c] border-[#555] text-white" autoFocus />
-          <div className="max-h-60 overflow-auto">
-            {files.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase())).map(file => (
-              <div key={file.id}
-                className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-[#094771] rounded text-[13px]"
-                onClick={() => { handleFileSelect(file); setShowSearch(false); setSearchQuery(''); }}>
-                {getFileIcon(file.name, false)}
-                <span className="text-gray-300">{file.name}</span>
-                <span className="text-gray-600 text-xs ml-auto">{file.path}</span>
-              </div>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-
+      {searchMode&&<WorkspaceSearch key={searchMode} switchMode={setSearchMode} files={files} mode={searchMode} close={()=>setSearchMode(null)}
+        open={(file,line=1,column=1)=>{
+          jump.current={id:file.id,line,column};
+          void handleFileSelect(file);
+        }}
+        commands={{
+          'Quick open':()=>setSearchMode('Files'),
+          'Search workspace':()=>setSearchMode('Search'),
+          'Toggle explorer':toggleSidebar,
+          'Toggle output':()=>setShowTerminal(v=>!v),
+          'Toggle chat':()=>{setMobileSidebar(false);setShowChat(v=>!v)},
+          ...(activeFile?{'Download current file':handleDownloadFile}:{}),
+          ...(activeFile&&!isRunning?{'Run current file':()=>void handleRunCode()}:{}),
+        }}/>}
       {/* Share */}
       <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
         <DialogContent className="bg-[#252526] border-[#555]">

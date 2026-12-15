@@ -167,11 +167,6 @@ export default function Auth() {
         });
         
         if (error) throw error;
-        
-        toast({
-          title: "Welcome back!",
-          description: "Successfully signed in.",
-        });
       } else if (mode === 'signup') {
         const redirectUrl = `${window.location.origin}${signInPath(returnTo)}`;
         const { error } = await supabase.auth.signUp({

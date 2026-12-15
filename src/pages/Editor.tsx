@@ -1,3 +1,4 @@
+import { rememberWorkspace } from '@/hooks/useReading';
 import { useEditGuard } from '@/hooks/useEditGuard';
 import { fileSaves } from '@/lib/fileSaves';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -112,6 +113,7 @@ const ProjectEditor = ({ userId }: { userId?: string }) => {
 
         if (filesError) throw filesError;
         setProject(projectData);
+        if (userId) rememberWorkspace(userId, '/editor/' + projectData.id);
 
         if (filesData && filesData.length > 0) {
           const mappedFiles: ProjectFile[] = filesData.map(f => ({

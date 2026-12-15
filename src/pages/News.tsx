@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 const News = () => {
   const navigate = useNavigate();
   const [category, setCategory] = useState('all');
+
   const categories = [
     { value: 'all', label: 'All news' },
     { value: 'ai', label: 'AI industry' },
@@ -19,8 +20,8 @@ const News = () => {
   return <>
       <Navigation />
       <NewsErrorBoundary feature="feed">
-        <main className="min-h-screen bg-transparent p-3 sm:p-6" role="main">
-        <div className="max-w-7xl mx-auto">
+        <main className="min-h-screen mb-24 bg-transparent p-3 sm:p-6" role="main">
+        <div className="max-w-4xl mx-auto">
           
           
           <header className="mb-6 sm:mb-8">
@@ -40,6 +41,7 @@ const News = () => {
 
           {/* News feed component */}
           <NewsFeed limit={12} category={category} showRefreshButton={true} />
+
         </div>
       </main>
       </NewsErrorBoundary>

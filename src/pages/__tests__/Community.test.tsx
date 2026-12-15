@@ -13,7 +13,7 @@ vi.mock('@/hooks/useCommunityGroups', () => ({
   useCommunityGroups: vi.fn(), useCommunityGroup: vi.fn(),
   useJoinCommunityGroup: () => ({ isPending: false }), useLeaveCommunityGroup: () => ({ isPending: false }),
 }));
-vi.mock('@/hooks/useCommunityPosts', () => ({ useCommunityPosts: () => ({ data: [] }) }));
+vi.mock('@/hooks/useCommunityPosts', () => ({ useVote: () => ({isPending:false}), useCommunityPosts: () => ({ data: [] }) }));
 vi.mock('@/components/Navigation', () => ({ default: () => null }));
 vi.mock('@/components/community/GroupSidebar', () => ({ default: () => null }));
 vi.mock('@/components/GroupMembersModal', () => ({ default: () => null }));
