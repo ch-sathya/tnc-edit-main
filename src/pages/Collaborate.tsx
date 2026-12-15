@@ -1,6 +1,6 @@
 import { useRoomInvite } from '@/hooks/useRoomInvite';
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Navigation from '@/components/Navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -50,10 +50,11 @@ const Collaborate = () => {
   const { user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const entry = useLocation();
   const [rooms, setRooms] = useState<CollaborationRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(entry.state?.compose === true);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [roomToDelete, setRoomToDelete] = useState<CollaborationRoom | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
@@ -276,7 +277,7 @@ const Collaborate = () => {
                 <DialogHeader>
                   <DialogTitle>Create a Collaborative Workspace</DialogTitle>
                   <DialogDescription>
-                    Start a blank workspace now. Secure repository import and push-back become available after connecting a Git provider.
+                    Start a blank workspace. Invite collaborators after creating the room.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">

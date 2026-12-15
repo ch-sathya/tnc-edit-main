@@ -230,8 +230,8 @@ export const useCreatePost = () => {
       if (error) throw error;
       return data;
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['community-posts', data.group_id] });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['community-posts'] });
     },
   });
 };

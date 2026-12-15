@@ -105,10 +105,28 @@ function Dashboard({ id }: { id: string }) {
             <span className="club-label">Your workspace</span>
             <h1>Welcome back{name ? ', ' + name : ''}</h1>
           </div>
-          <Link className="club-primary" to="/collaborate">
-            <Plus size={16} />
-            Start a room
-          </Link>
+          <div className="flex gap-2 flex-wrap">
+            <Link
+              className="club-primary"
+              style={{
+                background: 'transparent',
+                color: 'inherit',
+                border: '1px solid hsl(var(--border))',
+              }}
+              to="/portfolio"
+              state={{ compose: true }}
+            >
+              <Plus size={16} /> Add project
+            </Link>
+            <Link
+              className="club-primary"
+              to="/collaborate"
+              state={{ compose: true }}
+            >
+              <Plus size={16} />
+              Start a room
+            </Link>
+          </div>
         </div>
         <h2 className="font-semibold mb-3">Continue working</h2>
         <div className="grid gap-3 sm:grid-cols-3 mb-8">
@@ -136,7 +154,11 @@ function Dashboard({ id }: { id: string }) {
             </Link>
           ))}
           {!work.length && !projects.isLoading && !rooms.isLoading && (
-            <Link className="club-box sm:col-span-3" to="/portfolio">
+            <Link
+              className="club-box sm:col-span-3"
+              to="/portfolio"
+              state={{ compose: true }}
+            >
               Add a project to your portfolio to start coding →
             </Link>
           )}
@@ -144,8 +166,15 @@ function Dashboard({ id }: { id: string }) {
         <div className="club-grid">
           <ClubFeed id={id} />
           <aside className="space-y-4">
-            <section className="club-box">
-              <h2 className="font-semibold mb-3">Your shortcuts</h2>
+            <details className="club-box" open>
+              <summary className="font-semibold mb-3 cursor-pointer">
+                Your shortcuts
+              </summary>
+              {import.meta.env.VITE_GITHUB_WORKSPACE === 'true' && (
+                <Link className="club-row" to="/github">
+                  GitHub workspace <ArrowUpRight size={16} />
+                </Link>
+              )}
               <Link className="club-row" to="/portfolio">
                 Manage projects <ArrowUpRight size={16} />
               </Link>
@@ -158,7 +187,7 @@ function Dashboard({ id }: { id: string }) {
               <Link className="club-row" to="/settings?tab=appearance">
                 Feed preferences <SlidersHorizontal size={16} />
               </Link>
-            </section>
+            </details>
             <section className="club-box">
               <h2 className="font-semibold mb-3">Popular communities</h2>
               {groups.data?.slice(0, 5).map((g) => (

@@ -1,3 +1,4 @@
+import {useTheme} from 'next-themes';
 import ReadingSettings from '@/components/ReadingSettings';
 import { useBadgePreferences } from '@/hooks/useBadgePreferences';
 import { useRouteTab } from '@/hooks/useRouteTab';
@@ -33,6 +34,7 @@ import { useOnboardingTour } from '@/hooks/useOnboardingTour';
 
 const Settings = () => {
   const { user } = useAuth();
+  const {theme,setTheme}=useTheme();
   const { profile, refresh } = useProfile();
   const { resetTour } = useOnboardingTour();
   const { toast } = useToast();
@@ -303,7 +305,8 @@ const Settings = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Theme</CardTitle>
-                  <CardDescription>Dark mode is the only available theme in this beta.</CardDescription>
+                  <CardDescription>Choose the appearance for this browser. Code rooms keep their dark editor.</CardDescription>
+                  <div className="club-tabs">{['Dark','Light','System'].map(mode=><button key={mode} aria-pressed={theme===mode.toLowerCase()} onClick={()=>setTheme(mode.toLowerCase())}>{mode}</button>)}</div>
                 </CardHeader>
               </Card>
               <Card>

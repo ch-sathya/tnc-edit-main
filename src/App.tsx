@@ -1,3 +1,4 @@
+import {ThemeProvider} from 'next-themes';
 import RequireSession from "./components/RequireSession";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { Toaster } from "@/components/ui/toaster";
@@ -134,11 +135,10 @@ const Site = () => {
 const router = createBrowserRouter([{ path: "*", element: <Site /> }]);
 
 const App = () => {
-  useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
+
 
   return (
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem storageKey="tnc-theme">
     <MotionConfig reducedMotion="user">
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -148,6 +148,7 @@ const App = () => {
       </TooltipProvider>
     </QueryClientProvider>
     </MotionConfig>
+    </ThemeProvider>
   );
 };
 

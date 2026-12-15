@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useProfile } from '@/hooks/useProfile';
 import { supabase } from '@/integrations/supabase/client';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { ShareModal } from '@/components/ShareModal';
 import { buildProfilePath, buildShareUrl } from '@/lib/shareLinks';
 import { ensureUsername } from '@/lib/ensureUsername';
@@ -91,6 +91,7 @@ const Portfolio = () => {
   const { toast } = useToast();
   const routeTab = useRouteTab(['projects', 'connections']);
   const navigate = useNavigate();
+  const entry = useLocation();
 
   
   // Data states
@@ -136,7 +137,7 @@ const Portfolio = () => {
     setShareOpen(true);
   };
   const [projectModalOpen, setProjectModalOpen] = useState(false);
-  const [quickProjectOpen, setQuickProjectOpen] = useState(false);
+  const [quickProjectOpen, setQuickProjectOpen] = useState(entry.state?.compose === true);
   const [projectPendingDelete, setProjectPendingDelete] = useState<string | null>(null);
   const [chatWithUser, setChatWithUser] = useState<Connection['profile'] | null>(null);
   const [editingProject, setEditingProject] = useState<Project | undefined>(undefined);

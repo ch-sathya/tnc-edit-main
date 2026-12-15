@@ -1,3 +1,5 @@
+import {Link} from 'react-router-dom';
+import {signInPath} from '@/lib/safeRedirect';
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,6 +44,8 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState('');
 
+  const [order,setOrder]=useState('Top');
+  const story=post.content?.match(/^\[Story (\/news\/[a-zA-Z0-9_-]+)\]/);
   const score = post.upvotes - post.downvotes;
   const authorName = post.author?.display_name || post.author?.username || 'Anonymous';
 
@@ -84,7 +88,7 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
                 variant="ghost"
                 size="icon"
                 className={cn("h-8 w-8 rounded-sm", post.user_vote === 1 && "text-primary bg-primary/10")}
-                onClick={() => user && voteMutation.mutate({ post_id: post.id, vote_type: 1 })}
+                aria-label="Upvote post" aria-pressed={post.user_vote === 1} onClick={() => user && voteMutation.mutate({ post_id: post.id, vote_type: 1 })}
                 disabled={!user}
               >
                 <ArrowBigUp className="h-6 w-6" />
@@ -100,7 +104,7 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
                 variant="ghost"
                 size="icon"
                 className={cn("h-8 w-8 rounded-sm", post.user_vote === -1 && "text-destructive bg-destructive/10")}
-                onClick={() => user && voteMutation.mutate({ post_id: post.id, vote_type: -1 })}
+                aria-label="Downvote post" aria-pressed={post.user_vote === -1} onClick={() => user && voteMutation.mutate({ post_id: post.id, vote_type: -1 })}
                 disabled={!user}
               >
                 <ArrowBigDown className="h-6 w-6" />
@@ -133,7 +137,7 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
               
               {post.content && (
                 <div className="text-foreground whitespace-pre-wrap text-sm leading-relaxed">
-                  {post.content}
+                  {story?<><Link className="underline" to={story[1]}>Read the story</Link>{post.content.slice(story[0].length)}</>:post.content}
                 </div>
               )}
 
@@ -179,12 +183,13 @@ const PostDetail: React.FC<PostDetailProps> = ({ post, onBack }) => {
         </Card>
       )}
 
-      {/* Comments */}
+      {!user&&<Link className="block text-sm underline" to={signInPath('/community?group='+post.group_id+'&post='+post.id)}>Sign in to vote or reply</Link>}
+      <div className="club-tabs" aria-label="Comment order">{['Top','New','Oldest'].map(item=><button key={item} aria-pressed={item===order} onClick={()=>setOrder(item)}>{item}</button>)}</div>
       <div className="space-y-2">
         {commentsLoading ? (
           <div className="text-center text-muted-foreground py-8">Loading comments...</div>
         ) : comments && comments.length > 0 ? (
-          comments.map(comment => (
+          [...comments].sort((a,b)=>order==='Top'?b.upvotes-b.downvotes-(a.upvotes-a.downvotes):(order==='New'?-1:1)*(Date.parse(a.created_at)-Date.parse(b.created_at))).map(comment => (
             <CommentThread
               key={comment.id}
               comment={comment}
@@ -226,6 +231,7 @@ const CommentThread: React.FC<CommentThreadProps> = ({
 }) => {
   const { user } = useAuth();
   const voteMutation = useVote();
+  const [collapsed,setCollapsed]=useState(false);
   const score = comment.upvotes - comment.downvotes;
   const authorName = comment.author?.display_name || comment.author?.username || 'Anonymous';
 
@@ -233,6 +239,7 @@ const CommentThread: React.FC<CommentThreadProps> = ({
     <div className={cn("relative", depth > 0 && "ml-4 sm:ml-6 pl-3 sm:pl-4 border-l-2 border-muted")}>
       <div className="py-2">
         <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+          <button className="p-2 rounded hover:bg-muted" aria-label={(collapsed?'Expand':'Collapse')+' comment by '+authorName} aria-expanded={!collapsed} onClick={()=>setCollapsed(value=>!value)}>{collapsed?'[+]':'[−]'}</button>
           <Avatar className="h-5 w-5">
             <AvatarImage src={comment.author?.avatar_url || ''} />
             <AvatarFallback className="text-[10px]">{authorName[0]?.toUpperCase()}</AvatarFallback>
@@ -242,14 +249,15 @@ const CommentThread: React.FC<CommentThreadProps> = ({
           <span>{formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}</span>
         </div>
 
-        <p className="text-sm text-foreground whitespace-pre-wrap mb-1.5">{comment.content}</p>
+        <div hidden={collapsed}>
+        <p className="text-sm text-foreground whitespace-pre-wrap break-words mb-1.5">{comment.content}</p>
 
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-0.5">
             <Button
               variant="ghost" size="icon"
               className={cn("h-6 w-6", comment.user_vote === 1 && "text-primary")}
-              onClick={() => user && voteMutation.mutate({ comment_id: comment.id, vote_type: 1 })}
+              aria-label="Upvote comment" aria-pressed={comment.user_vote === 1} onClick={() => user && voteMutation.mutate({ comment_id: comment.id, vote_type: 1 })}
               disabled={!user}
             >
               <ArrowBigUp className="h-4 w-4" />
@@ -260,7 +268,7 @@ const CommentThread: React.FC<CommentThreadProps> = ({
             <Button
               variant="ghost" size="icon"
               className={cn("h-6 w-6", comment.user_vote === -1 && "text-destructive")}
-              onClick={() => user && voteMutation.mutate({ comment_id: comment.id, vote_type: -1 })}
+              aria-label="Downvote comment" aria-pressed={comment.user_vote === -1} onClick={() => user && voteMutation.mutate({ comment_id: comment.id, vote_type: -1 })}
               disabled={!user}
             >
               <ArrowBigDown className="h-4 w-4" />
@@ -297,10 +305,11 @@ const CommentThread: React.FC<CommentThreadProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Nested replies */}
-      {comment.replies && comment.replies.length > 0 && (
+      {!collapsed && comment.replies && comment.replies.length > 0 && (
         <div>
           {comment.replies.map(reply => (
             <CommentThread

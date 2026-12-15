@@ -95,6 +95,10 @@ def login(page):
     page.get_by_role('tab', name='Appearance').click()
     assert parse_qs(urlparse(page.url).query) == {'tab': ['appearance'], 'source': ['qa']}
     assert page.url.endswith('#details')
+    page.get_by_role('button', name='Light', exact=True).click()
+    expect(page.locator('html')).to_have_class('light')
+    page.get_by_role('button', name='Dark', exact=True).click()
+    expect(page.locator('html')).to_have_class('dark')
     page.go_back()
     expect(page.get_by_role('tab', name='Privacy')).to_have_attribute('aria-selected', 'true')
 
@@ -559,8 +563,25 @@ def community(page):
 def home_fixture(route):
     name=urlparse(route.request.url).path.split('/')[-1]
     stamp='2026-12-01T12:00:00Z'
-    tables={'projects':[dict(id='project',title='Notes for the web',updated_at=stamp)],'community_groups':[dict(id='group',name='TypeScript',is_private=False,member_count=92)],'group_memberships':[dict(group_id='group')],'community_posts':[dict(id='post',title='How do you keep shared types in sync?',content='What works best across packages?',group_id='group',created_at=stamp,upvotes=17,downvotes=1,comment_count=5)],'news':[dict(id='story',title='Meet the latest browser developer tools',excerpt='What changed in developer tools this week.',source='Browser Weekly',category='tech',created_at=stamp)]}
-    if name in tables:return route.fulfill(json=tables[name])
+    tables = {
+        'projects': [dict(id='project', title='Notes for the web', updated_at=stamp)],
+        'community_groups': [
+            dict(id='group', name='TypeScript', is_private=False, member_count=92),
+            dict(id='secret', name='Members only', is_private=True, member_count=2)],
+        'group_memberships': [dict(group_id='group'), dict(group_id='secret')],
+        'community_posts': [dict(id='post', title='How do you keep shared types in sync?',
+                                 content='What works best across packages?', group_id='group',
+                                 created_at=stamp, upvotes=17, downvotes=1, comment_count=5)],
+        'news': [dict(id='story', title='Meet the latest browser developer tools',
+                      excerpt='What changed in developer tools this week.', content='Synthetic article',
+                      source='Browser Weekly', category='tech', created_at=stamp)]
+    }
+    params = parse_qs(urlparse(route.request.url).query)
+    if name == 'community_posts' and 'content' in params:
+        assert params['group_id'] == ['in.(group)']
+        return route.fulfill(json=[dict(id='reply', group_id='group', title='Public discussion', comment_count=2)])
+    if name in tables:
+        return route.fulfill(json=tables[name])
     return respond(route)
 
 def check_home(browser):
@@ -583,7 +604,16 @@ def check_home(browser):
     page.get_by_role('button',name='Save',exact=True).first.click()
     page.get_by_role('button',name='Saved',exact=True).first.click()
     expect(page.get_by_role('article')).to_have_count(1)
-    print('Populated home, ordinary login and bookmarks passed')
+    for name, title in [('Start a room', 'Create a Collaborative Workspace'), ('Add project', 'Create New Project')]:
+        page.goto(BASE + '/home')
+        page.get_by_role('link', name=name, exact=True).click()
+        page.get_by_role('dialog', name=title).wait_for()
+    page.goto(BASE + '/news/story')
+    page.get_by_role('link', name='TypeScript · Public discussion (2)').wait_for()
+    page.get_by_label('Post to community').select_option('secret')
+    page.get_by_label('Discussion text').fill('A private draft')
+    expect(page.get_by_role('button', name='Post to community')).to_be_enabled()
+    print('Populated Home, login, bookmarks and public discussion filter passed')
     page.close()
 
 def run_checks(pw):

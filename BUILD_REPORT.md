@@ -170,3 +170,9 @@ This release is partial across the redesign milestones. Ranking runs over recent
 The protected /github route and profile menu entry are gated by VITE_GITHUB_WORKSPACE. A separate Edge Function exchanges one-time state and PKCE, stores an encrypted expiring user session, checks repository installation access, and supports branch creation, reading and editing one existing text file, non-force push and PR creation. The browser supports diff review, unsaved edit warnings and disconnect. No installation tokens reach the browser. Deployment prerequisites and limits are in BETA.md.
 
 The isolated Deno checks cover OAuth, origin checks, session encryption, state replay, permission loss, unsupported paths, stale heads, commits, PRs and disconnect. PGlite checks session table permissions. Chromium with synthetic data checks a complete branch, edit, diff, push, PR and disconnect flow. This feature has not been authorized or tested against a hosted installation.
+
+## Build 25 — Themes, shortcuts and article discussions
+
+Home opens creation dialogs directly. Settings → Appearance now offers Dark, Light and System themes in this browser. The dedicated code room retains its dark workspace. Community adds tab-scoped draft saving, plain-text preview, comment ordering and collapsible reply branches. Published news stories list matching public discussions. Signed-in members can post a headline with a story link and their own text to a joined group. Votes and replies live on that group discussion. The story reference uses a validated internal path in existing post content and does not require a database migration.
+
+The isolated browser suite checks theme changes, both creation shortcuts, public-only group filters and a private draft without publishing. The GitHub integration stays disabled on the public build. Hosted grants and real multi-user isolation remain unverified. Local fixtures are not a production sign-off.

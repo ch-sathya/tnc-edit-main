@@ -1,3 +1,4 @@
+import StoryDiscussion from './StoryDiscussion';
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DOMPurify from 'dompurify';
@@ -338,6 +339,7 @@ export const NewsArticle: React.FC = () => {
             </CardContent>
           </Card>
         </article>
+        <StoryDiscussion key={article.id} story={article.id} title={article.title} author={article.author}/>
       </div>
     </main>
   );

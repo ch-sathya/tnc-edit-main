@@ -200,7 +200,7 @@ const Community = () => {
                   {/* Main feed */}
                   <div className="flex-1 min-w-0 space-y-3">
                     {selectedPostId && !selectedPost ? <div role="status">{postsLoading?"Loading discussion…":"Discussion unavailable"} <Button onClick={()=>setSelectedPostId(null)}>All posts</Button></div> : selectedPostId && selectedPost ? (
-                      <PostDetail post={selectedPost} onBack={() => setSelectedPostId(null)} />
+                      <PostDetail key={selectedPost.id+user?.id} post={selectedPost} onBack={() => setSelectedPostId(null)} />
                     ) : (
                       <>
                         {/* Sort bar + create post */}
@@ -304,7 +304,7 @@ const Community = () => {
           </div>
 
           {/* Modals */}
-          <CreatePostModal
+          <CreatePostModal key={selectedGroupId+user?.id}
             open={showCreatePostModal}
             onOpenChange={setShowCreatePostModal}
             groupId={selectedGroupId}
