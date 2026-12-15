@@ -556,6 +556,13 @@ def community(page):
 
 
 
+def home_fixture(route):
+    name=urlparse(route.request.url).path.split('/')[-1]
+    stamp='2026-12-01T12:00:00Z'
+    tables={'projects':[dict(id='project',title='Notes for the web',updated_at=stamp)],'community_groups':[dict(id='group',name='TypeScript',is_private=False,member_count=92)],'group_memberships':[dict(group_id='group')],'community_posts':[dict(id='post',title='How do you keep shared types in sync?',content='What works best across packages?',group_id='group',created_at=stamp,upvotes=17,downvotes=1,comment_count=5)],'news':[dict(id='story',title='Meet the latest browser developer tools',excerpt='What changed in developer tools this week.',source='Browser Weekly',category='tech',created_at=stamp)]}
+    if name in tables:return route.fulfill(json=tables[name])
+    return respond(route)
+
 def check_home(browser):
     page=browser.new_page(reduced_motion='reduce')
     page.set_default_timeout(15000)
@@ -570,7 +577,7 @@ def check_home(browser):
     page.get_by_text('Meet the latest browser developer tools').wait_for()
     for width in [1280,375]:
         page.set_viewport_size(dict(width=width,height=840))
-        page.wait_for_timeout(400)
+        page.get_by_role('heading', name='Welcome back, Test Member').wait_for()
 
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
     page.get_by_role('button',name='Save',exact=True).first.click()
