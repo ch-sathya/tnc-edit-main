@@ -20,9 +20,39 @@ try {
     const path = url.pathname.replace('/repos/demo/sample', '');
     const json = Response.json;
     if (path === '/user/installations')
-      return json({ installations: [{ id: 1 }] });
+      return json({
+        installations: [
+          { id: 1 },
+          { id: 2, suspended_at: 'yesterday' },
+          { id: 3 },
+        ],
+      });
+    if (path === '/user/installations/3/repositories')
+      return json({
+        repositories: [{ id: 44, full_name: 'demo/shared', private: true }],
+      });
+    if (
+      path === '/user/installations/1/repositories' &&
+      url.searchParams.get('page') === '2'
+    )
+      return json({
+        repositories: [{ id: 45, full_name: 'demo/extra', private: true }],
+        total_count: 101,
+      });
+    if (path === '/branches')
+      return json([{ name: 'main', commit: { sha: head } }]);
+    if (path === '/issues')
+      return json([
+        { number: 3, title: 'Example' },
+        { number: 4, title: 'Review', pull_request: {} },
+      ]);
+    if (path === '/actions/runs')
+      return json({
+        workflow_runs: [{ id: 99, display_title: 'CI', conclusion: 'success' }],
+      });
     if (path === '/user/installations/1/repositories')
       return json({
+        total_count: 101,
         repositories: authorized
           ? [
               {
@@ -81,6 +111,20 @@ try {
     workspace('test', { action, ...base, ...extra });
   const denied = (status: number) => (e: unknown) =>
     e instanceof Failure && e.status === status;
+  assert.equal((await run('list')).nextCursor, '1:0:2');
+  const more = await run('list', { cursor: '1:0:2' });
+  assert.equal(more.repos?.[0].id, 45);
+  assert.equal(more.nextCursor, '1:2:1');
+  assert.equal((await run('list', { cursor: '1:2:1' })).repos?.[0].id, 44);
+  assert.equal(
+    (await run('issues')).items?.[1].url,
+    'https://github.com/demo/sample/pull/4',
+  );
+  assert.equal((await run('runs')).items?.[0].status, 'success');
+  assert.equal((await run('branches', { page: '2' })).branches?.[0].head, head);
+  await assert.rejects(run('list', { cursor: 'bad' }), denied(400));
+  await assert.rejects(run('runs', { page: '-1' }), denied(400));
+  await assert.rejects(run('read', { cursor: '1:2:1' }), denied(403));
   await assert.rejects(run('read', { repo: '77' }), denied(403));
   await assert.rejects(run('read', { path: '../other' }), denied(400));
   await assert.rejects(run('commit', { head: 'b'.repeat(40) }), denied(409));

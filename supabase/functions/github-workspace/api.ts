@@ -68,39 +68,128 @@ export async function workspace(token: string, input: Record<string, string>) {
     return await r.json();
   }
   const { action, branch, head } = input;
-  const { installations } = await call('/user/installations?per_page=100');
+  // A cursor is only a position. Re-fetch installation access and membership
+  // for every action, including pages reached through an old or edited cursor.
+  const cursor = input.cursor ?? '1:0:1';
+  requireValue(/^[1-9]\d{0,5}:(?:0|[1-9]\d?):[1-9]\d{0,5}$/.test(cursor));
+  const [page, offset, repoPage] = cursor.split(':').map(Number);
+  const listing = await call('/user/installations?per_page=100&page=' + page);
+  const installations = listing.installations as {
+    id: number;
+    suspended_at?: string | null;
+  }[];
+  const index = installations.findIndex(
+    (i, n) => n >= offset && !i.suspended_at,
+  );
+  const hasMore =
+    listing.total_count != null
+      ? listing.total_count > 100 * page
+      : installations.length === 100;
+  let nextCursor = hasMore ? page + 1 + ':0:1' : '';
   const repos: {
     id: number;
     full_name: string;
     default_branch: string;
     private: boolean;
+    cursor: string;
   }[] = [];
-  for (const installation of installations.slice(0, 20)) {
-    if (installation.suspended_at) continue;
-    const { repositories } = await call(
-      '/user/installations/' + installation.id + '/repositories?per_page=100',
+  if (index >= 0) {
+    const response = await call(
+      '/user/installations/' +
+        installations[index].id +
+        '/repositories?per_page=100&page=' +
+        repoPage,
     );
-    for (const r of repositories)
+    for (const r of response.repositories)
       repos.push({
         id: r.id,
         full_name: r.full_name,
         default_branch: r.default_branch,
         private: r.private,
+        cursor: page + ':' + index + ':' + repoPage,
       });
+    const next = installations.findIndex(
+      (i, n) => n > index && !i.suspended_at,
+    );
+    if (next >= 0) nextCursor = page + ':' + next + ':1';
+    if (
+      response.total_count != null
+        ? response.total_count > repoPage * 100
+        : repos.length === 100
+    )
+      nextCursor = page + ':' + index + ':' + (repoPage + 1);
   }
-  if (action === 'list') return { repos };
+  if (action === 'list') return { repos, nextCursor };
   const repo = repos.find((r) => r.id === Number(input.repo));
-  if (!repo) throw new Failure(403, 'Repository access unavailable.');
+  if (!repo)
+    throw new Failure(
+      403,
+      'Repository access unavailable. Refresh the repository list.',
+    );
+  if (action === 'access') return { verified: true };
   const root = '/repos/' + path(repo.full_name);
+  const slice = input.page ?? '1';
+  requireValue(/^[1-9]\d{0,5}$/.test(slice));
   if (action === 'branches') {
-    const branches = await call(root + '/branches?per_page=100');
+    const branches = await call(root + '/branches?per_page=100&page=' + slice);
     return {
+      nextPage: branches.length === 100 ? String(Number(slice) + 1) : '',
       branches: branches.map(
         (b: { name: string; commit: { sha: string } }) => ({
           name: b.name,
           head: b.commit.sha,
         }),
       ),
+    };
+  }
+  if (action === 'issues' || action === 'runs') {
+    const issues = action === 'issues';
+    const response = await call(
+      root +
+        (issues ? '/issues?state=open&' : '/actions/runs?') +
+        'per_page=20&page=' +
+        slice,
+    );
+    const rows = issues ? response : response.workflow_runs;
+    const items = rows.map(
+      (r: {
+        id: number;
+        number: number;
+        title: string;
+        name: string;
+        display_title: string;
+        status: string;
+        conclusion: string;
+        pull_request?: object;
+      }) => {
+        const id = issues ? r.number : r.id;
+        requireValue(Number.isSafeInteger(id) && id > 0);
+        const kind = issues
+          ? r.pull_request
+            ? 'pull'
+            : 'issues'
+          : 'actions/runs';
+        return {
+          id,
+          title: issues ? r.title : r.display_title || r.name,
+          status: issues
+            ? r.pull_request
+              ? 'Pull request'
+              : 'Issue'
+            : r.conclusion || r.status,
+          url:
+            'https://github.com/' +
+            path(repo.full_name) +
+            '/' +
+            kind +
+            '/' +
+            id,
+        };
+      },
+    );
+    return {
+      items,
+      nextPage: items.length === 20 ? String(Number(slice) + 1) : '',
     };
   }
   const ref = path(branch);

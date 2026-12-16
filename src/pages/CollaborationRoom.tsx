@@ -1,3 +1,5 @@
+import {useRoomEditor} from '@/hooks/useRoomEditor';
+import {EditorPreferences} from '@/components/collaboration/EditorPreferences';
 import {RoomProblems} from '@/components/collaboration/RoomProblems';
 import {useReducedMotion} from 'framer-motion';
 import PageLoader from '@/components/PageLoader';
@@ -165,6 +167,9 @@ const CollaborationRoom = () => {
   const [stdinInput, setStdinInput] = useState('');
   const [showStdinPanel, setShowStdinPanel] = useState(false);
   const reducedMotion=useReducedMotion();
+  const preferences=useRoomEditor();
+  const {settings}=preferences;
+  const [preferencesOpen,setPreferencesOpen]=useState(false);
   const [problemsOpen,setProblemsOpen]=useState(false);
   const [diagnostics,setDiagnostics]=useState<{fileId:string;markers:Monaco.editor.IMarker[]}|null>(null);
   const problems=diagnostics&&diagnostics.fileId===activeFile?.id?diagnostics.markers:[];
@@ -319,6 +324,11 @@ const CollaborationRoom = () => {
     });
   }, [selectedFileId]);
 
+  useEffect(()=>{
+    if(editorInstance?.fileId===selectedFileId){
+      editorInstance?.editor.getModel()?.updateOptions({tabSize:settings.indent,insertSpaces:true});
+    }
+  },[editorInstance,selectedFileId,settings.indent]);
   const memberId = user?.id;
 
   // ─── Fetch Room ─────────────────────────────────────
@@ -759,6 +769,8 @@ const CollaborationRoom = () => {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      if(preferencesOpen)return;
+      if(mod&&e.key===','){e.preventDefault();setSearchMode(null);setProblemsOpen(false);setPreferencesOpen(true);return;}
       if (mod && e.shiftKey && e.key.toLowerCase()==='m'&&activeFile) {e.preventDefault();setSearchMode(null);setProblemsOpen(v=>!v);return;}
       if(problemsOpen)return;
       if (mod && e.key === 's') { e.preventDefault(); handleSaveFile(); }
@@ -771,7 +783,7 @@ const CollaborationRoom = () => {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [handleSaveFile, toggleSidebar,handleRunCode,isRunning,searchMode,problemsOpen,activeFile]);
+  }, [handleSaveFile, toggleSidebar,handleRunCode,isRunning,searchMode,problemsOpen,activeFile,preferencesOpen]);
 
   // ─── Derived state ─────────────────────────────────
   const isOwner = room?.created_by === user?.id;
@@ -943,6 +955,10 @@ const CollaborationRoom = () => {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-[#252526] border-[#555]">
+              <DropdownMenuItem className="text-gray-300" onClick={()=>setPreferencesOpen(true)}>Editor preferences</DropdownMenuItem>
+              {import.meta.env.VITE_GITHUB_WORKSPACE==='true'&&room.is_private===true&&<DropdownMenuItem asChild>
+                <a href={'/github?room='+room.id} target="_blank" rel="noopener noreferrer" className="text-gray-300">Room repositories ↗</a>
+              </DropdownMenuItem>}
               {mobile && activeFile && <DropdownMenuItem onClick={handleDownloadFile}>
                 <Download className="h-4 w-4 mr-2" /> Download file
               </DropdownMenuItem>}
@@ -1124,24 +1140,25 @@ const CollaborationRoom = () => {
                         onMount={handleEditorMount}
                         theme="vs-dark"
                         options={{
-                          fontSize: mobile ? 16 : 14,
+                          fontSize: settings.font??(mobile ? 16 : 14),
                           fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
                           fontLigatures: true,
-                          minimap: { enabled: !mobile, scale: 2 },
-                          lineNumbers: 'on',
-                          wordWrap: 'on',
+                          minimap: { enabled: !mobile&&settings.minimap, scale: 2 },
+                          lineNumbers: settings.lineNumbers?'on':'off',
+                          wordWrap: settings.wrap?'on':'off',
                           automaticLayout: true,
                           scrollBeyondLastLine: false,
                           padding: { top: 12 },
                           cursorBlinking: reducedMotion?'solid':'smooth',
                           cursorSmoothCaretAnimation: reducedMotion?'off':'on',
                           smoothScrolling: !reducedMotion,
-                          formatOnPaste: true,
-                          tabSize: 2,
+                          formatOnPaste: settings.paste,
+                          tabSize: settings.indent,
+                          detectIndentation:false,
                           bracketPairColorization: { enabled: true },
                           guides: { bracketPairs: true, indentation: true },
                           renderLineHighlight: 'all',
-                          stickyScroll: { enabled: true },
+                          stickyScroll: { enabled: settings.sticky },
                         }}
                       />
                     ) : (
@@ -1290,7 +1307,7 @@ const CollaborationRoom = () => {
             <span>{presenceSummary.online} online</span>
           </div>
           <span>UTF-8</span>
-          <span>Spaces: 2</span>
+          <button onClick={()=>setPreferencesOpen(true)}>Spaces: {settings.indent}</button>
         </div>
       </div>
 
@@ -1312,6 +1329,7 @@ const CollaborationRoom = () => {
         </DialogContent>
       </Dialog>
 
+      {preferencesOpen&&<EditorPreferences preferences={preferences} close={()=>setPreferencesOpen(false)}/>}
       {activeFile&&problemsOpen&&<RoomProblems markers={problems} file={activeFile.name} close={()=>setProblemsOpen(false)} go={marker=>{
         setProblemsOpen(false);
         const editor=editorInstance?.fileId===activeFile.id?editorInstance.editor:null;
@@ -1334,6 +1352,7 @@ const CollaborationRoom = () => {
             'Find and replace':()=>void editorRef.current?.getAction('editor.action.startFindReplaceAction')?.run(),
             'Format document':()=>void editorRef.current?.getAction('editor.action.formatDocument')?.run(),
           }:{}),
+          'Editor preferences':()=>setPreferencesOpen(true),
           'Toggle explorer':toggleSidebar,
           'Toggle output':()=>setShowTerminal(v=>!v),
           'Toggle chat':()=>{setMobileSidebar(false);setShowChat(v=>!v)},

@@ -6,20 +6,39 @@ from pathlib import Path
 fixtures = runpy.run_path(str(Path(__file__).with_name("check-routes.py")))
 BASE = fixtures["BASE"]
 actions = []
+allowed = True
+room='12345678-1234-4321-9876-123456789012'
 
 
 def github(route):
     params = route.request.post_data_json
     action = params["action"]
+    if params.get('room'):
+        assert params['room']==room
+        if action=='access':
+            return route.fulfill(json={'verified':True}) if allowed else route.fulfill(status=403,json={'error':'Membership revoked'})
+        if action in ('invite','revoke'):
+            assert params['repo']=='1' and params['member']=='member'
+            return route.fulfill(json={'updated':True})
+        if action=='list':
+            return route.fulfill(json={'repos':[dict(id=1,full_name='fixture/sample',default_branch='main',private=True)],'members':[dict(id='member',name='Taylor',invited=[])]})
     actions.append(action)
+    if action == "list" and "cursor" in params:
+        assert params["cursor"] == "1:1:1"
+        return route.fulfill(json={"repos":[{"id":2,"full_name":"fixture/other","default_branch":"main","private":False}]})
+    if action == "branches" and "page" in params:
+        assert params["page"] == "2"
+        return route.fulfill(json={"branches":[{"name":"second","head":"two"}]})
     if action == "commit":
         assert params["text"] == "const value = 2;"
         assert params["branch"] == "tnc/feature"
     if action == "pull":
         assert params["head"] == "updated"
     return route.fulfill(json={
-        "list": {"repos": [{"id": 1, "full_name": "fixture/sample", "default_branch": "main", "private": True}]},
-        "branches": {"branches": [{"name": "main", "head": "original"}]},
+        "issues":{"items":[{"id":9,"url":"https://github.com/fixture/sample/issues/9","title":"Example issue","status":"Issue"}]},
+        "runs":{"items":[{"id":42,"url":"https://github.com/fixture/sample/actions/runs/42","title":"Build sample","status":"success"}]},
+        "list": {"nextCursor":"1:1:1","repos": [{"id": 1, "full_name": "fixture/sample", "default_branch": "main", "private": True}]},
+        "branches": {"nextPage":"2","branches": [{"name": "main", "head": "original"}]},
         "tree": {"files": ["src/demo.ts"]},
         "branch": {"name": "tnc/feature"},
         "read": {"text": "const value = 1;"},
@@ -47,6 +66,15 @@ with fixtures['sync_playwright']() as pw:
     page.get_by_label('New branch name').fill('feature')
     def click(label):
         page.get_by_role('button', name=label, exact=True).click()
+    click('Load more repositories')
+    page.get_by_role('option',name='fixture/other').wait_for(state='attached')
+    click('Load more branches')
+    page.get_by_role('option',name='second').wait_for(state='attached')
+    click('Issues and PRs')
+    page.get_by_role('link',name='Example issue',exact=False).wait_for()
+    click('Workflow runs')
+    page.get_by_role('link',name='Build sample',exact=False).wait_for()
+    click('Hide activity')
     click('Create branch')
     fixtures['expect'](page.get_by_label('Branch', exact=True)).to_have_value('tnc/feature')
     click('src/demo.ts')
@@ -68,6 +96,29 @@ with fixtures['sync_playwright']() as pw:
     click('Disconnect')
     page.get_by_text('GitHub disconnected.').wait_for()
     assert not errors, errors
-    assert actions == ['list', 'branches', 'tree', 'branch', 'read', 'commit', 'pull', 'disconnect'], actions
-    print('GitHub workspace flow passed with isolated fixtures')
+    assert actions == ['list', 'branches', 'tree', 'list', 'branches', 'issues', 'runs', 'branch', 'read', 'commit', 'pull', 'disconnect'], actions
+    page.goto(BASE+'/github?room='+room)
+    page.get_by_label('Repository',exact=True).select_option('1')
+    page.get_by_text('Manage repository invitations',exact=False).click()
+    click('Invite member')
+    click('Revoke access')
+    page.get_by_text('Invitation revoked.',exact=True).wait_for()
+    page.get_by_label('New branch name').fill('feature')
+    click('Create branch')
+    fixtures['expect'](page.get_by_label('Branch', exact=True)).to_have_value('tnc/feature')
+    click('src/demo.ts')
+    page.locator('.monaco-editor .view-lines').first.click()
+    page.keyboard.press('Control+a')
+    page.keyboard.insert_text('const draft = 42;')
+    page.get_by_text('src/demo.ts · Unsaved').wait_for()
+    allowed=False
+    page.evaluate("window.dispatchEvent(new Event('visibilitychange'))")
+    page.get_by_role('button',name='Retry verification').wait_for()
+    assert not page.get_by_text('src/demo.ts',exact=True).count()
+    allowed=True
+    click('Retry verification')
+    page.get_by_text('src/demo.ts · Unsaved').wait_for()
+    fixtures['expect'](page.locator('.monaco-editor .view-lines').first).to_contain_text('const draft = 42;')
+    assert not errors, errors
+    print('GitHub workspace, activity, pagination and private room invitations passed with isolated fixtures')
     browser.close()

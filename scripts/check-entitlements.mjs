@@ -32,10 +32,22 @@ try {
   `);
 
   await db.exec(sql('20261215060000_github_workspace.sql'));
+  await db.exec(sql('20261215110000_workspace_limits.sql'));
+  const consume = id => db.query('select consume_workspace_request($1,2) as allowed',[id]).then(r=>r.rows[0].allowed);
+  await db.exec('set role service_role');
+  assert.equal(await consume(owner),true);
+  assert.equal(await consume(owner),true);
+  assert.equal(await consume(owner),false);
+  assert.equal(await consume(other),true);
+  await db.exec("update github_workspace_limits set window_start=now()-interval '2 minutes'");
+  assert.equal(await consume(owner),true);
+  console.log('GitHub workspace limit, member isolation and reset passed');
   await db.exec(`set role service_role;
     insert into github_workspace_sessions values ('${owner}', 'encrypted fixture', now(), null);`);
   for (const role of ['anon', 'authenticated']) {
     await db.exec('reset role; set role ' + role);
+    await assert.rejects(consume(owner),{code:'42501'});
+    await assert.rejects(db.query('select * from github_workspace_limits'),{code:'42501'});
     await assert.rejects(db.query('select * from github_workspace_sessions'), { code: '42501' });
     await assert.rejects(db.query('delete from github_workspace_sessions'), { code: '42501' });
   }

@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
       error,
     } = await db.auth.getUser(jwt);
     if (error || !user) return reply({ error: 'Sign in required' }, 401);
-    if (!await meetsAssurance(db, jwt, user)) return reply({ error: 'Verification required' }, 403);
+    if (!(await meetsAssurance(db, jwt, user)))
+      return reply({ error: 'Verification required' }, 403);
     const request = await readJson(req, 350000);
     if ('error' in request)
       return reply({ error: request.error }, request.status);
@@ -58,6 +59,23 @@ Deno.serve(async (req) => {
         Object.values(input).every((v) => typeof v === 'string'),
     );
     const uid = user.id;
+    // Do not rate-limit revocation. It must remain available when quota is spent.
+    if (input.action !== 'disconnect') {
+      const { data: allowed, error: quotaError } = await db.rpc(
+        'consume_workspace_request',
+        {
+          p_user: uid,
+          p_limit: Number(env('GITHUB_WORKSPACE_REQUESTS_PER_MINUTE') || 60),
+        },
+      );
+      if (quotaError)
+        return reply({ error: 'Workspace temporarily unavailable.' }, 503);
+      if (allowed !== true)
+        return reply(
+          { error: 'Workspace limit reached. Retry next minute.' },
+          429,
+        );
+    }
     const sessions = () => db.from('github_workspace_sessions');
     const key = await crypto.subtle.importKey(
       'raw',
@@ -185,6 +203,61 @@ Deno.serve(async (req) => {
         .eq('encrypted', row.data.encrypted)
         .throwOnError();
       return reply({ connected: false });
+    }
+    if (input.room) {
+      const id = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+      requireValue(id.test(input.room));
+      const args = { p_actor: uid, p_room: input.room };
+      const { data: scope, error: denied } = await db.rpc(
+        'room_repository_scope',
+        args,
+      );
+      if (denied || !scope)
+        return reply(
+          { error: 'Active private room membership required.' },
+          403,
+        );
+      if (input.action === 'list') {
+        const result = await workspace(token, input);
+        const repos = (result.repos ?? []).filter(
+          (r) => scope.owner === true || scope.allowed?.includes(r.id),
+        );
+        return reply({
+          repos,
+          nextCursor: result.nextCursor,
+          members: scope.owner === true ? scope.members : undefined,
+        });
+      }
+      requireValue(
+        /^[1-9]\d{0,15}$/.test(input.repo) &&
+          Number.isSafeInteger(Number(input.repo)),
+      );
+      if (scope.owner !== true && !scope.allowed?.includes(Number(input.repo)))
+        return reply({ error: 'A repository invitation is required.' }, 403);
+      if (input.action === 'invite' || input.action === 'revoke') {
+        if (scope.owner !== true)
+          return reply(
+            { error: 'Only the room owner can change invitations.' },
+            403,
+          );
+        requireValue(id.test(input.member));
+        if (input.action === 'invite') {
+          // Require proof of the owner's current GitHub access before inviting.
+          await workspace(token, { ...input, action: 'access' });
+        }
+        const { error } = await db.rpc('set_room_repository_invite', {
+          ...args,
+          p_membership: input.member,
+          p_repo: Number(input.repo),
+          p_grant: input.action === 'invite',
+        });
+        if (error)
+          return reply(
+            { error: 'Room membership changed. Reload the workspace.' },
+            403,
+          );
+        return reply({ updated: true });
+      }
     }
     return reply(await workspace(token, input));
   } catch (error) {

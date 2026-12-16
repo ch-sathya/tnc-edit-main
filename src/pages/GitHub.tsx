@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useEditGuard } from '@/hooks/useEditGuard';
 import { DiffEditor } from '@monaco-editor/react';
@@ -12,9 +13,17 @@ type Repo = {
   full_name: string;
   default_branch: string;
   private: boolean;
+  cursor?: string;
 };
 type Branch = { name: string; head: string };
+type Activity = { id: number; title: string; status: string; url: string };
+type RoomMember = { id: string; name: string; invited: number[] };
 type Payload = {
+  verified?: boolean;
+  members?: RoomMember[];
+  nextCursor?: string;
+  nextPage?: string;
+  items: Activity[];
   repos: Repo[];
   branches: Branch[];
   files: string[];
@@ -24,7 +33,7 @@ type Payload = {
   head: string;
   name: string;
 };
-async function request(
+async function invokeWorkspace(
   action: string,
   params: Record<string, string> = {},
 ): Promise<Payload> {
@@ -41,7 +50,28 @@ async function request(
   return data;
 }
 export default function GitHub() {
+  const [room] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const state = params.get('state');
+    const target =
+      params.get('room') ||
+      (state ? sessionStorage.getItem('tnc-github-room:' + state) : null);
+    return target &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(target)
+      ? target
+      : null;
+  });
+  const [members, setMembers] = useState<RoomMember[]>();
+  const request = (action: string, params: Record<string, string> = {}) =>
+    invokeWorkspace(action, room ? { ...params, room } : params);
   const [repos, setRepos] = useState<Repo[] | null>(null);
+  const [cursor, setCursor] = useState('');
+  const [branchPage, setBranchPage] = useState('');
+  const [activity, setActivity] = useState<{
+    kind: 'issues' | 'runs';
+    rows: Activity[];
+    more: string;
+  }>();
   const [repo, setRepo] = useState<Repo>();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branch, setBranch] = useState<Branch>();
@@ -57,6 +87,25 @@ export default function GitHub() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  // The server checks both grants on every operation. Refresh the open view
+  // as well so an idle room does not keep displaying a revoked repository.
+  const access = useQuery({
+    queryKey: ['room-repository-access', room, repo?.id, repo?.cursor],
+    enabled: !!room && !!repo,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 60000,
+    refetchIntervalInBackground: false,
+    queryFn: async () => {
+      const result = await request('access', {
+        repo: String(repo?.id),
+        cursor: repo?.cursor ?? '1:0:1',
+      });
+      if (result.verified !== true) throw new Error('Access unavailable');
+      return true;
+    },
+  });
   const started = useRef(false);
   const dirty = text !== base;
   useEditGuard(dirty);
@@ -93,12 +142,44 @@ export default function GitHub() {
     const params = new URLSearchParams(location.search);
     const code = params.get('code'),
       state = params.get('state');
-    if (params.size) history.replaceState(history.state, '', location.pathname);
+    if (state) sessionStorage.removeItem('tnc-github-room:' + state);
+    if (params.size)
+      history.replaceState(
+        history.state,
+        '',
+        location.pathname + (room ? '?room=' + room : ''),
+      );
     void run(async () => {
       if (code && state) await request('exchange', { code, state });
-      setRepos((await request('list')).repos);
+      const listing = await request('list');
+      setMembers(listing.members);
+      setRepos(listing.repos);
+      setCursor(listing.nextCursor || '');
     });
   });
+  async function moreRepos() {
+    const listing = await request('list', { cursor });
+    setRepos([
+      ...new Map(
+        [...(repos ?? []), ...listing.repos].map((r) => [r.id, r]),
+      ).values(),
+    ]);
+    setCursor(listing.nextCursor || '');
+  }
+  async function showActivity(kind: 'issues' | 'runs', page = '1') {
+    const result = await request(kind, { ...target, page });
+    const existing =
+      page !== '1' && activity?.kind === kind ? activity.rows : [];
+    setActivity({
+      kind,
+      rows: [
+        ...new Map(
+          [...existing, ...result.items].map((i) => [i.id, i]),
+        ).values(),
+      ],
+      more: result.nextPage || '',
+    });
+  }
   function clearFile() {
     setText('');
     setBase('');
@@ -107,6 +188,7 @@ export default function GitHub() {
     setMessage('');
   }
   function reset() {
+    setActivity(undefined);
     clearFile();
     setBranch(undefined);
     setBranches([]);
@@ -119,12 +201,14 @@ export default function GitHub() {
   }
   const target = {
     repo: String(repo?.id),
+    cursor: repo?.cursor ?? '1:0:1',
     branch: branch?.name ?? '',
     head: branch?.head ?? '',
   };
   async function load(r: Repo, b: Branch, options: Branch[]) {
     const tree = await request('tree', {
       repo: String(r.id),
+      cursor: r.cursor ?? '1:0:1',
       branch: b.name,
       head: b.head,
     });
@@ -136,14 +220,61 @@ export default function GitHub() {
     if (tree.truncated) setStatus('GitHub returned a partial tree.');
   }
   async function selectRepo(r: Repo) {
-    const { branches: options } = await request('branches', {
+    const { branches: options, nextPage } = await request('branches', {
       repo: String(r.id),
+      cursor: r.cursor ?? '1:0:1',
     });
     const b =
       options.find((item) => item.name === r.default_branch) ?? options[0];
     if (!b) throw new Error('Initialize this repository in GitHub first.');
     await load(r, b, options);
+    setBranchPage(nextPage || '');
   }
+  if (room && repo && (access.isError || !access.data))
+    return (
+      <>
+        <Navigation />
+        <main className="club-main">
+          <h1 className="text-2xl font-semibold mb-4">Room repositories</h1>
+          <p role="status">
+            {access.isError
+              ? 'Could not verify your invitation and GitHub access. Repository contents are hidden.'
+              : 'Verifying repository access…'}
+          </p>
+          {access.isError && (
+            <div className="flex gap-3 mt-4">
+              <Button
+                disabled={access.isFetching}
+                onClick={() => void access.refetch()}
+              >
+                Retry verification
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    !dirty ||
+                    window.confirm('Discard unsaved changes and reload?')
+                  ) {
+                    reset();
+                    setRepos(null);
+                    void run(async () => {
+                      const listing = await request('list');
+                      setMembers(listing.members);
+                      setRepos(listing.repos);
+                      setCursor(listing.nextCursor || '');
+                    });
+                  }
+                }}
+              >
+                Reload repositories
+              </Button>
+            </div>
+          )}
+        </main>
+      </>
+    );
   const writable =
     branch?.name.startsWith('tnc/') && branch.name !== repo?.default_branch;
   const editable =
@@ -157,7 +288,13 @@ export default function GitHub() {
         <div className="club-hero">
           <div>
             <span className="club-label">Private workspace</span>
-            <h1>GitHub</h1>
+            <h1>{room ? 'Room repositories' : 'GitHub'}</h1>
+            {room && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Changes are shared through Git branches. Code stays out of the
+                room file tree and chat.
+              </p>
+            )}
           </div>
           <Button
             variant="outline"
@@ -169,7 +306,15 @@ export default function GitHub() {
                   reset();
                   setRepos(null);
                   setStatus('GitHub disconnected.');
-                } else location.assign((await request('start')).url);
+                } else {
+                  const url = new URL((await request('start')).url);
+                  if (room)
+                    sessionStorage.setItem(
+                      'tnc-github-room:' + url.searchParams.get('state'),
+                      room,
+                    );
+                  location.assign(url);
+                }
               }, true)
             }
           >
@@ -214,6 +359,11 @@ export default function GitHub() {
                   </option>
                 ))}
               </select>
+              {cursor && (
+                <Button variant="outline" onClick={() => run(moreRepos)}>
+                  Load more repositories
+                </Button>
+              )}
               {repo && branch && (
                 <>
                   <select
@@ -231,6 +381,30 @@ export default function GitHub() {
                       <option key={b.name}>{b.name}</option>
                     ))}
                   </select>
+                  {branchPage && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        run(async () => {
+                          const result = await request('branches', {
+                            ...target,
+                            page: branchPage,
+                          });
+                          setBranches([
+                            ...new Map(
+                              [...branches, ...result.branches].map((b) => [
+                                b.name,
+                                b,
+                              ]),
+                            ).values(),
+                          ]);
+                          setBranchPage(result.nextPage || '');
+                        })
+                      }
+                    >
+                      Load more branches
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     onClick={() => run(() => selectRepo(repo), true)}
@@ -265,7 +439,133 @@ export default function GitHub() {
                 </>
               )}
             </fieldset>
-            {!repos.length && (
+            {repo && branch && (
+              <section
+                className="mb-4 space-y-3"
+                aria-label="Repository activity"
+              >
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={busy}
+                    variant="outline"
+                    aria-pressed={activity?.kind === 'issues'}
+                    onClick={() => run(() => showActivity('issues'))}
+                  >
+                    Issues and PRs
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    variant="outline"
+                    aria-pressed={activity?.kind === 'runs'}
+                    onClick={() => run(() => showActivity('runs'))}
+                  >
+                    Workflow runs
+                  </Button>
+                  {activity && (
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => setActivity(undefined)}
+                    >
+                      Hide activity
+                    </Button>
+                  )}
+                </div>
+                {activity && (
+                  <div className="club-box max-h-72 overflow-y-auto">
+                    {!activity.rows.length && <p>No entries to show.</p>}
+                    {activity.rows.map((row) => (
+                      <a
+                        key={row.id}
+                        className="club-row"
+                        href={row.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span className="break-words min-w-0">{row.title}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {row.status} ↗
+                        </span>
+                      </a>
+                    ))}
+                    {activity.more && (
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        onClick={() =>
+                          run(() => showActivity(activity.kind, activity.more))
+                        }
+                      >
+                        Load more activity
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+            {room && members && repo && (
+              <details className="club-box mb-4">
+                <summary className="cursor-pointer">
+                  Manage repository invitations · {repo.full_name}
+                </summary>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Invite current room members. Each person must connect a GitHub
+                  account with access to this repository. Leaving the room
+                  removes the invitation.
+                </p>
+                {!members.length && (
+                  <p className="mt-3 text-sm">No other room members.</p>
+                )}
+                {members.map((m) => {
+                  const invited = m.invited.includes(repo.id);
+                  return (
+                    <div className="club-row" key={m.id}>
+                      <span>
+                        {m.name} · {m.id.slice(0, 8)}
+                      </span>
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        onClick={() =>
+                          run(async () => {
+                            await request(invited ? 'revoke' : 'invite', {
+                              ...target,
+                              member: m.id,
+                            });
+                            setMembers(
+                              members.map((a) =>
+                                a.id !== m.id
+                                  ? a
+                                  : {
+                                      ...a,
+                                      invited: invited
+                                        ? a.invited.filter((i) => i !== repo.id)
+                                        : [...a.invited, repo.id],
+                                    },
+                              ),
+                            );
+                            setStatus(
+                              invited
+                                ? 'Invitation revoked.'
+                                : 'Repository invitation added.',
+                            );
+                          })
+                        }
+                      >
+                        {invited ? 'Revoke access' : 'Invite member'}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </details>
+            )}
+            {room && !members && !repos.length && !cursor && (
+              <p>
+                Ask the room owner for a repository invitation and check your
+                GitHub access.
+              </p>
+            )}
+            {(!room || members) && !repos.length && !cursor && (
               <p>
                 Install the GitHub App on your selected repositories, then
                 reload this page.
