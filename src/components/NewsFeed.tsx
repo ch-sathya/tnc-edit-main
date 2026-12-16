@@ -96,8 +96,11 @@ export function NewsFeed({
     });
   }
   const eligible = articles.filter((a) => allowedStory(a, prefs));
+  const publishers = [...new Set(eligible.map(a => a.author))].sort();
+  const selectedPublisher = params.get('publisher') || '';
   const visible = eligible.filter(
     (a) =>
+      (!selectedPublisher || a.author === selectedPublisher) &&
       (mode !== 'Following' || follows(a, prefs)) &&
       (!topic || newsTopics(a).includes(topic.key)) &&
       normalize(a.author + ' ' + storyText(a)).includes(normalize(search)),
@@ -170,7 +173,8 @@ export function NewsFeed({
           />
         ) : (
           <>
-            <label className="flex gap-2 border rounded-xl px-3 py-2 text-sm items-center focus-within:ring-2 ring-ring">
+            <div className="flex flex-wrap gap-2">
+            <label className="flex flex-1 min-w-40 gap-2 border rounded-full px-3 py-2 text-sm items-center focus-within:ring-2 ring-ring">
               <Search size={16} className="text-muted-foreground" />
               <input
                 className="w-full min-w-0 bg-transparent outline-none"
@@ -185,6 +189,14 @@ export function NewsFeed({
                 </button>
               )}
             </label>
+            <select className="bg-card rounded-full border text-sm h-10 px-3 max-w-full"
+              aria-label="Filter by publisher" value={selectedPublisher}
+              onChange={event => change('publisher', event.target.value)}>
+              <option value="">All publishers</option>
+              {selectedPublisher && !publishers.includes(selectedPublisher) && <option>{selectedPublisher}</option>}
+              {publishers.map(name => <option key={name}>{name}</option>)}
+            </select>
+            </div>
             <div className="hidden sm:flex flex-wrap gap-2">
               {topics.map((t) => (
                 <button
@@ -275,6 +287,7 @@ export function NewsFeed({
                         }}
                       >
                         <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+                          <span aria-hidden="true" className="club-emblem">{article.author.slice(0, 1)}</span>
                           <strong className="text-foreground">
                             {article.author}
                           </strong>{' '}
@@ -402,8 +415,11 @@ export function NewsFeed({
                 className="club-row w-full text-left"
                 key={source}
                 onClick={() => {
-                  setSearch(source);
-                  change('view');
+                  setSearch('');
+                  const next = new URLSearchParams(params);
+                  next.set('publisher', source);
+                  next.delete('view');
+                  setParams(next);
                   window.scrollTo(0, 0);
                 }}
               >

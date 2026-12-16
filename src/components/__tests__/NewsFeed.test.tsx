@@ -127,8 +127,8 @@ describe('NewsFeed', () => {
     expect(screen.getByText('New TypeScript version includes better type inference.')).toBeInTheDocument();
 
     // Should display authors
-    expect(screen.getByText('React Team')).toBeInTheDocument();
-    expect(screen.getByText('TypeScript Team')).toBeInTheDocument();
+    expect(screen.getByText('React Team', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('TypeScript Team', { selector: 'strong' })).toBeInTheDocument();
 
     // Should display categories
     expect(screen.getByText('software')).toBeInTheDocument();

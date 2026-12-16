@@ -259,7 +259,7 @@ const UserProfile = () => {
       if (action === 'accept') {
         const { error } = await supabase
           .from('user_connections')
-          .update({ status: 'accepted', updated_at: new Date().toISOString() })
+          .update({ status: 'accepted' })
           .eq('id', connections.id);
 
         if (error) throw error;

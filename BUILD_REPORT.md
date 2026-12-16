@@ -216,3 +216,9 @@ Optional account backups and authenticator verification are separate candidates.
 The public editor adds browser-local font size, indentation, wrapping, line numbers, desktop minimap, sticky scope headers and format-on-paste controls. Open Room settings → Editor preferences, use the command palette, or press Ctrl/Command + comma. Reset restores defaults. The shortcut reference lives in the same dialog.
 
 The gated GitHub implementation adds pagination, read-only issue and workflow activity, explicit private room repository invitations, active membership and individual GitHub checks, a usage limit and an optional cleanup job. Access checks also run when the tab becomes visible and once a minute while active. See BETA.md for the configuration, remaining limitations and staged checks. No hosted migrations, jobs, GitHub permissions or account settings were changed.
+
+## Build 32 • Network and feeds
+
+Network → Discover ranks up to 150 recently updated public profiles by shared skills and excludes existing and pending contacts. Connection acceptance now writes only the permitted status column. The discussion feed filters its latest 100 accessible posts by text and age. News has a shareable publisher filter within the loaded selection. A crescent conversation mark and compact action controls connect the feeds visually.
+
+The open-source Lobsters JSON feed is integrated into the scheduled fetch-news function. A local check normalized 24 live public items. Deploy the function and verify the schedule in an approved Supabase environment before expecting new Lobsters rows. The site deployment alone does not activate this importer. Invitations and private visibility were tested with isolated fixtures.

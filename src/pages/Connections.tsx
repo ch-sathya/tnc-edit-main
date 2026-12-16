@@ -1,3 +1,5 @@
+import { DiscoverPeople } from '@/components/DiscoverPeople';
+import { Link } from 'react-router-dom';
 import { useRouteTab } from '@/hooks/useRouteTab';
 import React, { useState, useEffect } from 'react';
 import Navigation from '@/components/Navigation';
@@ -29,12 +31,13 @@ interface Connection {
 }
 
 const Connections = () => {
-  const routeTab = useRouteTab(['connections', 'requests', 'sent']);
+  const routeTab = useRouteTab(['connections', 'requests', 'sent', 'discover']);
   const { toast } = useToast();
   const { user, loading: authLoading } = useAuth();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [pendingReceived, setPendingReceived] = useState<Connection[]>([]);
   const [pendingSent, setPendingSent] = useState<Connection[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [chatWithUser, setChatWithUser] = useState<Connection['profile'] | null>(null);
@@ -44,6 +47,7 @@ const Connections = () => {
 
     try {
       setLoading(true);
+      setFailed(false);
 
       // Fetch all connections involving the user
       const { data: allConnections, error } = await supabase
@@ -92,6 +96,7 @@ const Connections = () => {
       setPendingReceived(pendingRecv);
       setPendingSent(pendingSnt);
     } catch (error) {
+      setFailed(true);
       console.error('Error fetching connections:', error);
       toast({
         title: "Error",
@@ -116,7 +121,7 @@ const Connections = () => {
       if (action === 'accept') {
         const { error } = await supabase
           .from('user_connections')
-          .update({ status: 'accepted', updated_at: new Date().toISOString() })
+          .update({ status: 'accepted' })
           .eq('id', connectionId);
 
         if (error) throw error;
@@ -176,8 +181,8 @@ const Connections = () => {
 
   const ConnectionCard = ({ connection, type }: { connection: Connection; type: 'connected' | 'received' | 'sent' }) => (
     <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="py-4">
-        <div className="flex items-center gap-4">
+      <CardContent className="py-4 px-3">
+        <div className="flex items-center gap-2">
           <Avatar className="h-12 w-12">
             <AvatarImage src={connection.profile.avatar_url || undefined} />
             <AvatarFallback>
@@ -186,7 +191,8 @@ const Connections = () => {
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="font-medium truncate">
-              {connection.profile.display_name || connection.profile.username || 'Unknown User'}
+              <Link className="hover:underline" to={'/user/' + connection.profile.user_id}>
+              {connection.profile.display_name || connection.profile.username || 'Unknown User'}</Link>
             </div>
             {connection.profile.username && connection.profile.display_name && (
               <div className="text-sm text-muted-foreground truncate">
@@ -218,7 +224,7 @@ const Connections = () => {
                   variant="outline"
                   onClick={() => handleConnectionAction(connection.id, 'reject')}
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" /><span className="sr-only">Decline</span>
                 </Button>
               </>
             )}
@@ -276,11 +282,11 @@ const Connections = () => {
       <div className="min-h-screen bg-transparent">
         <div className="container mx-auto py-8 px-4 max-w-4xl">
           {/* Header */}
-          <div className="flex items-center justify-between mb-8">
+          <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
             <div>
               <h1 className="text-3xl font-bold text-foreground">Connections</h1>
               <p className="text-muted-foreground">
-                Manage your connections and chat with other developers
+                Meet developers, manage invitations and start conversations.
               </p>
             </div>
             <Button onClick={() => setShowSearchModal(true)} className="gap-2">
@@ -289,8 +295,9 @@ const Connections = () => {
             </Button>
           </div>
 
+          {failed && <Button onClick={fetchConnections}>Retry loading connections</Button>}
           <Tabs {...routeTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-3 mb-6">
+            <TabsList className="grid w-full h-auto grid-cols-2 sm:grid-cols-4 mb-6">
               <TabsTrigger value="connections" className="gap-2">
                 <Users className="h-4 w-4" />
                 Connections
@@ -312,7 +319,12 @@ const Connections = () => {
                   <Badge variant="outline" className="ml-1">{pendingSent.length}</Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="discover" className="gap-2"><Search size={16} />Discover</TabsTrigger>
             </TabsList>
+            <TabsContent value="discover">
+              {loading ? renderSkeletons() : user && !failed && <DiscoverPeople key={user.id} id={user.id}
+                refresh={fetchConnections} excluded={[...connections, ...pendingSent, ...pendingReceived].map(c => c.profile.user_id)} />}
+            </TabsContent>
 
             <TabsContent value="connections" className="space-y-4">
               {loading ? (
@@ -383,7 +395,7 @@ const Connections = () => {
 
       <UserSearchModal 
         open={showSearchModal} 
-        onOpenChange={setShowSearchModal} 
+        onOpenChange={open => { setShowSearchModal(open); if (!open) void fetchConnections(); }}
       />
 
       {chatWithUser && (

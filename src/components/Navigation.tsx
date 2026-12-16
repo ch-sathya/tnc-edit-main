@@ -26,13 +26,15 @@ const Navigation: React.FC = () => {
           <div className="flex items-center gap-1 sm:gap-2 pl-1 sm:pl-3">
             <MobileNav />
             <motion.button
+              aria-label="The Night Club"
               type="button"
-              className="text-base min-[370px]:text-lg sm:text-xl md:text-2xl font-bold text-foreground cursor-pointer tracking-tight"
+              className="inline-flex items-center gap-2 whitespace-nowrap text-base min-[370px]:text-lg sm:text-xl md:text-2xl font-bold text-foreground cursor-pointer tracking-tight"
               onClick={() => navigate(user ? '/home' : '/')}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >
-              The Night Club
+              <img src="/favicon.svg" alt="" className="size-8 sm:size-9" />
+              <span className="hidden min-[440px]:inline">The Night Club</span>
             </motion.button>
           </div>
 

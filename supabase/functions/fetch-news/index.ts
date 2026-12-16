@@ -1,5 +1,7 @@
+import { lobstersRows } from "./lobsters.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+// Only the server-side scheduler calls this endpoint.
+const responseHeaders = { "Allow": "POST, OPTIONS" };
 
 type NewsRow = {
   title: string;
@@ -128,9 +130,9 @@ async function devTo(): Promise<NewsRow[]> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: responseHeaders });
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...responseHeaders, "Content-Type": "application/json" } });
   }
 
   const secret = Deno.env.get("NEWS_CRON_SECRET");
@@ -139,17 +141,18 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const [hn, dev, openai, deepmind, huggingface, nvidia] = await Promise.allSettled([
+    const [hn, dev, openai, deepmind, huggingface, nvidia, lobsters] = await Promise.allSettled([
       hackerNews(),
       devTo(),
       rssRows("OpenAI", "https://openai.com/news/rss.xml"),
       rssRows("Google DeepMind", "https://deepmind.google/blog/rss.xml"),
       rssRows("Hugging Face", "https://huggingface.co/blog/feed.xml"),
       rssRows("NVIDIA", "https://blogs.nvidia.com/feed/"),
+      fetchJson<unknown>("https://lobste.rs/hottest.json").then(payload => lobstersRows(payload, categorize)),
     ]);
-    const results = [hn, dev, openai, deepmind, huggingface, nvidia];
-    const sourceNames = ["Hacker News", "DEV", "OpenAI", "Google DeepMind", "Hugging Face", "NVIDIA"];
-    const rows = results.flatMap(result => result.status === "fulfilled" ? result.value : [])
+    const results = [hn, dev, openai, deepmind, huggingface, nvidia, lobsters];
+    const sourceNames = ["Hacker News", "DEV", "OpenAI", "Google DeepMind", "Hugging Face", "NVIDIA", "Lobsters"];
+    const rows = results.flatMap<NewsRow>(result => result.status === "fulfilled" ? result.value : [])
       .filter(row => {
         try { return new URL(row.source_url).protocol === "https:"; }
         catch { return false; }
@@ -166,9 +169,9 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, serviceRoleKey);
     const { error } = await supabase.from("news").upsert(rows, { onConflict: "source_url", ignoreDuplicates: true });
     if (error) throw error;
-    return new Response(JSON.stringify({ fetched: rows.length, sources: results.filter(result => result.status === "fulfilled").length }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ fetched: rows.length, sources: results.filter(result => result.status === "fulfilled").length }), { headers: { ...responseHeaders, "Content-Type": "application/json" } });
   } catch (error) {
     console.error("fetch-news failed", error);
-    return new Response(JSON.stringify({ error: "News refresh failed" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ error: "News refresh failed" }), { status: 500, headers: { ...responseHeaders, "Content-Type": "application/json" } });
   }
 });

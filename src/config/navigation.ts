@@ -1,4 +1,4 @@
-import { Home, FolderOpen, User, Users, MessageSquare, Newspaper, type LucideIcon } from 'lucide-react';
+import { Network, Home, FolderOpen, User, Users, MessageSquare, Newspaper, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   path: string;
@@ -15,6 +15,7 @@ export const primaryNavItems: NavItem[] = [
   { path: '/projects', label: 'Showcase', icon: FolderOpen },
   { path: '/community', label: 'Community', icon: MessageSquare },
   { path: '/news', label: 'News', icon: Newspaper },
+  { path: '/connections', label: 'Network', icon: Network, authOnly: true },
   { path: '/portfolio', label: 'My Portfolio', icon: User, authOnly: true },
 ];
 

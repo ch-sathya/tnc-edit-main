@@ -30,7 +30,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
-      - run: deno check --no-lock --node-modules-dir=none supabase/functions/{ai-chat,delete-account,execute-code,github-workspace}/index.ts
+      - run: deno check --no-lock --node-modules-dir=none supabase/functions/{ai-chat,delete-account,execute-code,github-workspace,fetch-news}/index.ts
       - run: deno run --check --no-lock --node-modules-dir=none --allow-read=supabase/functions --allow-env scripts/check-edge.ts
       - run: deno run --check --no-lock --node-modules-dir=none scripts/check-github.ts
       - run: deno run --check --no-lock --node-modules-dir=none --allow-env --allow-read=supabase/functions scripts/check-github-auth.ts

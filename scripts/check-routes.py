@@ -16,7 +16,7 @@ PROFILE = dict(user_id=OWNER, username='tester', display_name='Test Member',
                is_username_set=True, is_public=True, skills=[])
 ROUTES = re.findall(r'<Route path="([^"]+)"', Path('src/App.tsx').read_text())
 TABS = {'/settings': ['account', 'notifications', 'privacy', 'appearance'],
-        '/connections': ['connections', 'requests', 'sent'],
+        '/connections': ['connections', 'requests', 'sent', 'discover'],
         '/portfolio': ['projects', 'connections'],
         '/notifications': ['all', 'unread']}
 
@@ -177,7 +177,7 @@ def inspect(page):
                 panel = page.get_by_role('tabpanel').first
                 panel.wait_for()
                 if template == '/connections':
-                    empty = ['No connections yet', 'No pending requests', 'No sent requests']
+                    empty = ['No connections yet', 'No pending requests', 'No sent requests', 'People you may know']
                     panel.get_by_text(empty[index], exact=True).wait_for()
         print(template, urlparse(page.url).path, page.locator('body').inner_text()[:60].replace('\n',' '), flush=True)
 
@@ -578,6 +578,46 @@ def community(page):
 
 
 
+def discovery(page):
+    invitations = []
+    def fixture(route):
+        req = route.request
+        url = urlparse(req.url)
+        params = parse_qs(url.query)
+        if url.path.endswith('/profiles') and 'is_public' in params:
+            return route.fulfill(json=[dict(PROFILE, user_id=OTHER, display_name='Robin West',
+                headline='Building developer tools', skills=['Rust'], location='Portland')])
+        if url.path.endswith('/user_connections'):
+            if req.method == 'POST':
+                assert req.post_data_json == dict(requester_id=OWNER, addressee_id=OTHER, status='pending')
+                invitations.append(dict(req.post_data_json, id='request', created_at=stamp))
+                return route.fulfill(status=201)
+            return route.fulfill(json=invitations)
+        if url.path.endswith('/news'):
+            return route.fulfill(json=[dict(id=str(i), title='New release '+str(i), source=name,
+                created_at=stamp, category='tech', content='Sample', tags=[]) for i, name in enumerate(['DEV','Lobsters'])])
+        return home_fixture(route)
+    page.route('**/rest/v1/**', fixture)
+    page.goto(BASE+'/connections?tab=discover')
+    page.get_by_text('Robin West').wait_for()
+    page.get_by_label('Filter suggestions').fill('rust')
+    page.get_by_role('button', name='Connect', exact=True).click()
+    page.get_by_text('Invitation sent', exact=True).first.wait_for()
+    expect(page.get_by_text('Robin West')).to_have_count(0)
+    assert len(invitations) == 1
+    page.goto(BASE+'/community')
+    page.get_by_text('How do you keep shared types in sync?').wait_for()
+    page.get_by_label('Search recent discussions').fill('absent')
+    page.get_by_text('No matching discussions. Clear filters').click()
+    page.get_by_text('How do you keep shared types in sync?').wait_for()
+    page.goto(BASE+'/news')
+    page.get_by_label('Filter by publisher').select_option('Lobsters')
+    expect(page.get_by_role('feed').get_by_role('article')).to_have_count(1)
+    page.get_by_text('New release 1').wait_for()
+    page.unroute('**/rest/v1/**', fixture)
+    print('Skill search, invitations, discussion search and exact publisher passed', flush=True)
+
+
 def home_fixture(route):
     if '/rest/v1/' not in urlparse(route.request.url).path:
         return respond(route)
@@ -780,6 +820,7 @@ def run_checks(pw):
     page.set_viewport_size({'width': 1280, 'height': 900})
     page.unroute('**/rest/v1/notifications?*')
     community(page)
+    discovery(page)
     workspaces(page)
     release_flows(page)
     inspect(page)

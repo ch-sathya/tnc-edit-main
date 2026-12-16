@@ -6,7 +6,7 @@ import { isLibrary, libraryModes } from '@/lib/reading';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { MessagesSquare, Newspaper, Share2 } from 'lucide-react';
+import { Search, MessageCircle, Newspaper, Share2, Flame, Clock, ChartNoAxesColumn, TrendingUp } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useReading } from '@/hooks/useReading';
@@ -29,6 +29,10 @@ export function ClubFeed({
   const { toast } = useToast();
   const [filter, setFilter] = useState(community ? 'Hot' : 'For you');
   const [limit, setLimit] = useState(8);
+  const [search, setSearch] = useState('');
+  const [days, setDays] = useState(0);
+  const term = search.trim().toLowerCase();
+  const icons = { Hot: Flame, New: Clock, Top: ChartNoAxesColumn, Rising: TrendingUp };
   const ids = groups.data?.map((g) => g.id) ?? [];
   const posts = useQuery({
     queryKey: ['community-posts', 'aggregate', id, ids],
@@ -111,6 +115,8 @@ export function ClubFeed({
       })),
   ].filter(
     (i) =>
+      (!term || [i.label, i.title, i.text].join(' ').toLowerCase().includes(term)) &&
+      (!days || Date.parse(i.date) >= now - days * 86400000) &&
       !prefs.hidden.includes(i.url) && (filter !== 'Following' || i.following),
   );
   const priority = (i: (typeof items)[number]) =>
@@ -125,13 +131,30 @@ export function ClubFeed({
   const failed = queries.filter((q) => q.isError);
   return (
     <section className="min-w-0" aria-label="Activity feed">
+       {community && !isLibrary(filter) && (
+        <div className="flex items-center gap-2 mb-3">
+          <label className="flex flex-1 min-w-0 items-center gap-2 rounded-full bg-muted/60 border px-4 h-11 focus-within:ring-2 ring-ring">
+            <Search size={17} />
+            <input className="min-w-0 w-full bg-transparent text-sm outline-none" type="search"
+              aria-label="Search recent discussions" placeholder="Find posts"
+              value={search} onChange={e => { setSearch(e.target.value); setLimit(8); }} />
+          </label>
+          <select aria-label="Discussion age" className="rounded-full bg-card border px-3 h-11 text-sm"
+            value={days} onChange={e => { setDays(Number(e.target.value)); setLimit(8); }}>
+            <option value="0">Any time</option><option value="1">24 hours</option>
+            <option value="7">Past week</option><option value="30">Past month</option>
+          </select>
+        </div>
+      )}
       <div className="club-tabs flex-wrap">
         {[
           ...(community
             ? ['Hot', 'New', 'Top', 'Rising']
             : ['For you', 'Latest']),
           ...(id ? ['Following', ...libraryModes] : []),
-        ].map((f) => (
+        ].map((f) => {
+          const Icon = icons[f as keyof typeof icons];
+          return (
           <button
             key={f}
             aria-pressed={filter === f}
@@ -140,9 +163,9 @@ export function ClubFeed({
               setLimit(8);
             }}
           >
-            {f}
+            {Icon && <Icon className="hidden sm:block" size={15} />}{f}
           </button>
-        ))}
+        ); })}
       </div>
       {id && isLibrary(filter) ? (
         <ReadingList
@@ -164,24 +187,23 @@ export function ClubFeed({
           {loading && !items.length && <FeedPlaceholder />}
           {!loading && !items.length && (
             <div className="club-box text-sm text-muted-foreground">
-              {filter === 'Following'
+              {term || days ? <button className="underline" onClick={() => { setSearch(''); setDays(0); }}>No matching discussions. Clear filters</button> : filter === 'Following'
                 ? 'Join a community or follow a news source to fill this feed.'
                 : 'No updates yet. Explore communities or check back later.'}
             </div>
           )}
           {items.slice(0, limit).map((i) => (
             <article className="club-story" key={i.url}>
-              <Link to={i.url} className="block">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   {i.post ? (
-                    <MessagesSquare size={15} />
+                    <span aria-hidden="true" className="club-emblem">{i.label?.slice(0, 1)}</span>
                   ) : (
                     <Newspaper size={15} />
                   )}
-                  <strong className="truncate">{i.label}</strong> ·{' '}
+                   {i.post ? <Link className="truncate font-semibold text-foreground hover:underline" to={'/community?group=' + i.post.group_id}>{i.label}</Link> : <strong className="truncate">{i.label}</strong>} ·{' '}
                   {formatDistanceToNow(new Date(i.date), { addSuffix: true })}
                 </div>
-                <h3 className="mt-2 font-semibold text-lg tracking-tight">
+                <Link to={i.url} className="block hover:underline decoration-muted-foreground/50"><h3 className="mt-2 font-semibold text-lg tracking-tight">
                   {i.title}
                 </h3>
                 {!prefs.compact && (
@@ -191,9 +213,13 @@ export function ClubFeed({
                 )}
               </Link>
               <div className="club-actions">
-                {id &&
-                  i.post &&
-                  ([1, -1] as const).map((value) => (
+                {i.post && (
+                  <div className="inline-flex items-center gap-1 bg-muted rounded-full text-foreground font-semibold">
+                    {([1, 0, -1] as const).map(value => value === 0 ? (
+                      <span key={0} className={id ? '' : 'px-3 py-2'}>
+                        {i.post!.upvotes - i.post!.downvotes}<span className="sr-only"> points</span>
+                      </span>
+                    ) : id ? (
                     <button
                       key={value}
                       disabled={vote.isPending}
@@ -218,13 +244,10 @@ export function ClubFeed({
                         <ArrowDown size={16} />
                       )}
                     </button>
-                  ))}
-                {i.post && (
-                  <>
-                    <span>{i.post.upvotes - i.post.downvotes} points</span>
-                    <Link to={i.url}>{i.post.comment_count} replies</Link>
-                  </>
+                    ) : null)}
+                  </div>
                 )}
+                {i.post && <Link to={i.url}><MessageCircle size={15} />{i.post.comment_count} replies</Link>}
                 {id && <ReadingActions id={id} url={i.url} />}
                 <button
                   onClick={async () => {
