@@ -644,7 +644,11 @@ export default function GitHub() {
                           theme="vs-dark"
                           original={base}
                           modified={text}
-                          options={{ readOnly: true, automaticLayout: true }}
+                          options={{
+                            readOnly: true,
+                            automaticLayout: true,
+                            occurrencesHighlight: 'off',
+                          }}
                         />
                       ) : (
                         <Editor
@@ -655,6 +659,9 @@ export default function GitHub() {
                           value={text}
                           onChange={(v) => setText(v ?? '')}
                           options={{
+                            // These panes unmount during diff review. Monaco 0.52
+                            // rejects pending word highlights when a model closes.
+                            occurrencesHighlight: 'off',
                             readOnly: busy || !editable,
                             automaticLayout: true,
                             minimap: { enabled: false },
